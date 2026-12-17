@@ -66,4 +66,4 @@ def registered_types() -> list[str]:
 
 
 # Import handler modules so they register themselves. Add new modules here.
-from . import features, system  # noqa: E402,F401
+from . import corpus, features, system  # noqa: E402,F401

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,10 @@ export default async function AdminHome() {
       <section className="card flex flex-col gap-3">
         <h2 className="font-medium">Queue health</h2>
         <PingButton />
+      </section>
+      <section className="card">
+        <Link href="/admin/patterns" className="font-medium underline">Pattern library</Link>
+        <p className="text-sm text-neutral-500">What breakout Shorts and Reels have in common, rebuilt weekly.</p>
       </section>
       <section className="card">
         <h2 className="mb-3 font-medium">Recent jobs</h2>
