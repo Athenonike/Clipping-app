@@ -118,7 +118,8 @@ def test_score_and_select_writes_predictions_picks_and_batch_params(db_url: str)
         conn.commit()
         assert out.candidates == 60 and len(out.selection.picks) == 20
         assert out.selection.filled == {"model": 8, "random": 10, "explore": 2}
-        assert any("post_outcome_labels" in n for n in out.scores.notes)
+        # Outcome tracking (V3) is merged, so own-history retrieval runs instead of noting it is missing.
+        assert not any("post_outcome_labels not present" in n for n in out.scores.notes)
 
         n_pred = conn.execute(
             "select count(*) from predictions p join variants v on v.id = p.variant_id where v.batch_id = %s",
