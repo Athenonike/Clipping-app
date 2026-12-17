@@ -111,6 +111,7 @@ def text_png(
     y_frac: float | None = None,
     top_offset: int = 0,
     align: str = "center",
+    size: int | None = None,
 ) -> None:
     """Draw one overlay on a transparent full-frame PNG. `top_offset` reserves a top band (meme bar)."""
     cw, ch = canvas
@@ -125,7 +126,8 @@ def text_png(
         "subtitle": ("extra", 66, (255, 255, 255), None, 6),
         "meme": ("extra", 78, (10, 10, 10), None, 0),
     }.get(style, ("extra", 58, (10, 10, 10), (255, 255, 255, 245), 0))
-    weight, size, fg, box, stroke = spec
+    weight, base_size, fg, box, stroke = spec
+    size = size or base_size
     font = _font(weight, size)
     max_w = int(cw * 0.70)  # keeps clear of the Reels buttons down the right edge
     lines = _wrap(text.upper() if style in ("hook", "sticker") else text, font, max_w)
@@ -559,7 +561,13 @@ def render(concept: Concept, src: SourceMap, out_path: str, work: str) -> Playba
     for i, ov in enumerate(concept.overlays):
         png = os.path.join(work, f"ov{i}.png")
         text_png(
-            ov.text, ov.style, ov.position, png, top_offset=MEME_BAR if concept.layout == "meme_top" else 0
+            ov.text,
+            ov.style,
+            ov.position,
+            png,
+            top_offset=MEME_BAR if concept.layout == "meme_top" else 0,
+            y_frac=ov.y or None,
+            size=ov.size or None,
         )
         k = add("-loop", "1", "-i", png)
         parts.append(

@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from ..analysis.ffmpeg import run
 from .llm import Claude, image_block
-from .spec import Concept, ConceptBatch, SourceMap
+from .spec import Concept, ConceptBatch, CopyConcept, SourceMap
 
 DIRECTOR_MODEL = "claude-opus-5-5"
 
@@ -174,6 +174,45 @@ class Director:
                 f"in `strategy` why a scroller stops and stays."
             ),
         )
+
+    def imitate(self, recipe: str, name: str, retry_notes: str = "") -> Concept:
+        """Rebuild a measured reference edit beat for beat on this source footage."""
+        instruction = (
+            f"REFERENCE EDIT ({name}), measured from a real viral video:\n{recipe}\n\n"
+            "Rebuild this exact edit on the source footage. Write ONE concept that copies the reference's "
+            "craft as closely as the footage allows, the way a junior editor copies a senior's cut:\n"
+            "- Same structure, beat by beat: one segment per reference shot where possible, each lasting "
+            "about the same time (within ~15%), doing the same job (hook, step, payoff...). Pick the source "
+            "moment that best does that job. Same total length (within ~10%).\n"
+            "- Same on-screen titles: same timing, same vertical position (`y` = the reference y), same "
+            "size (`size` = the reference size in px), same look (dark text on a light box -> "
+            "style label; light capitals -> hook; a huge number -> big_number; light text without a box -> "
+            "subtitle). Keep the reference's wording pattern but make the words true for this footage "
+            '("POV: ..." stays a POV line, a countdown stays a countdown).\n'
+            "- Skip the reference's speech subtitles: this footage already has its own burned in.\n"
+            "- Same opening move and same ending (it ends the way the reference ends).\n"
+            "- Where the footage can't do something (e.g. a screen recording or a second person), say so in "
+            "`strategy` and use the closest honest substitute.\n"
+            "Set name to 'Copy of <reference name>' and strategy = the reference's structure in one line "
+            "plus what you had to change. For every title set y and size from the reference."
+        )
+        if retry_notes:
+            instruction += f"\n\nYour previous copy missed the reference here; fix these:\n{retry_notes}"
+        content = [
+            {"type": "text", "text": "Frames of the source, one per second:"},
+            *self._frames,
+            {"type": "text", "text": instruction},
+        ]
+        copy = self.claude.parse(
+            stage="director.imitate",
+            model=self.model,
+            system=self._system,
+            content=content,
+            schema=CopyConcept,
+            effort=self.effort,
+            max_tokens=32000,
+        )
+        return copy.to_concept()
 
     def breed(
         self,

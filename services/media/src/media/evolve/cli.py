@@ -3,6 +3,8 @@
   media-evolve map    SOURCE.mp4 --out map.json [--burned-captions] [--comments comments.txt] [--brand NAME]
   media-evolve run    map.json --out DIR [--generations 3] [--population 12] [--survivors 4] [--budget 25]
   media-evolve render CONCEPT.json map.json --out video.mp4      (render one concept, no API calls)
+  media-evolve study  VIDEO.mp4 [--out recipe.json] [--no-labels] (write down every editing choice)
+  media-evolve copy   REFERENCE.mp4 map.json --out DIR             (rebuild a real edit on this footage)
 
 Needs ANTHROPIC_API_KEY for map/run. For a natural voiceover set KOKORO_MODEL / KOKORO_VOICES (see voice.py).
 """
@@ -45,6 +47,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument(
         "--feedback", help="text file: the creator's reactions to earlier edits, passed to the director"
     )
+    st = sub.add_parser("study")
+    st.add_argument("video")
+    st.add_argument("--out")
+    st.add_argument("--no-labels", action="store_true", help="measure only, no Claude call")
+    cp = sub.add_parser("copy")
+    cp.add_argument("reference", nargs="+", help="one or more reference videos")
+    cp.add_argument("map")
+    cp.add_argument("--out", required=True)
+    cp.add_argument("--tries", type=int, default=2)
+    cp.add_argument("--budget", type=float, default=10.0)
     o = sub.add_parser("render")
     o.add_argument("concept")
     o.add_argument("map")
@@ -61,9 +73,38 @@ def main(argv: list[str] | None = None) -> int:
         print(pb.describe())
         return 0
 
+    if a.cmd == "study" and a.no_labels:
+        from .study import measure
+
+        rec = measure(a.video)
+        if a.out:
+            with open(a.out, "w") as fh:
+                fh.write(rec.model_dump_json(indent=1))
+        print(rec.summary())
+        return 0
+
     claude = Claude(
         Ledger(budget_usd=getattr(a, "budget", 25.0)), api_key=os.environ.get("ANTHROPIC_API_KEY")
     )
+    if a.cmd == "study":
+        from .study import study
+
+        rec = study(a.video, claude)
+        if a.out:
+            with open(a.out, "w") as fh:
+                fh.write(rec.model_dump_json(indent=1))
+        print(rec.summary())
+        print(f"Claude spend ${claude.ledger.cost_usd:.2f}")
+        return 0
+    if a.cmd == "copy":
+        from .copyedit import copy_edit
+
+        src = SourceMap.model_validate_json(_read(a.map))
+        for ref in a.reference:
+            res = copy_edit(claude, src, ref, a.out, tries=a.tries, log=lambda s: print(s, flush=True))
+            print(f"{ref}: {res.video} fidelity {res.fidelity.score} glitches {res.glitches or 'none'}")
+        print(f"Claude spend ${claude.ledger.cost_usd:.2f}")
+        return 0
     if a.cmd == "map":
         from .sourcemap import build
 

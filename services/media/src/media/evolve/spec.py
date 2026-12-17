@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 # ---------------------------------------------------------------------------------------------------------
 # Source map: what the director and the audience panel know about the uploaded video.
@@ -129,6 +130,10 @@ class Overlay(BaseModel):
     text: str
     style: TextStyle = "label"
     position: Position = "upper"
+    # Exact placement, for copying a reference edit (0 = not set). Hidden from the director's schema: the
+    # full concept schema is at the structured-output grammar limit. CopyOverlay exposes them.
+    y: SkipJsonSchema[float] = 0.0
+    size: SkipJsonSchema[int] = 0
 
 
 class VoiceLine(BaseModel):
@@ -170,6 +175,39 @@ class Concept(BaseModel):
 
 class ConceptBatch(BaseModel):
     concepts: list[Concept]
+
+
+class CopyOverlay(BaseModel):
+    start: float = Field(description="Seconds on the finished video's clock.")
+    end: float
+    text: str
+    style: TextStyle = "label"
+    y: float = Field(description="Vertical centre as a fraction of frame height, copied from the reference.")
+    size: int = Field(description="Font size in px on a 1080x1920 frame, copied from the reference.")
+
+
+class CopyConcept(BaseModel):
+    """A smaller concept schema for copying a reference edit: clips and cards, exactly placed titles."""
+
+    name: str
+    strategy: str = Field(description="The reference's structure in one line, plus what had to change.")
+    hook: str = Field(description="What the viewer sees and hears in the first second.")
+    timeline: list[Clip | Card]
+    overlays: list[CopyOverlay] = []
+    sfx: list[SfxCue] = []
+    caption: str = Field(default="", description="Post caption, with #ad for a paid partnership.")
+
+    def to_concept(self) -> Concept:
+        return Concept(
+            name=self.name,
+            strategy=self.strategy,
+            format="imitation",
+            hook=self.hook,
+            timeline=list(self.timeline),
+            overlays=[Overlay(position="upper", **o.model_dump()) for o in self.overlays],
+            sfx=self.sfx,
+            caption=self.caption,
+        )
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -360,6 +398,8 @@ def repair(c: Concept, src: SourceMap) -> Concept:
                     "end": max(a + 0.8, min(b, total)),
                     "position": pos,
                     "text": " ".join(o.text.split()[:16]),
+                    "y": _clamp(o.y, 0.13, 0.74) if o.y else 0.0,
+                    "size": int(_clamp(o.size, 36, 240)) if o.size else 0,
                 }
             )
         )
