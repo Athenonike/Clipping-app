@@ -217,6 +217,7 @@ def repair(c: Concept, src: SourceMap) -> Concept:
     Finished-clock times (overlays, voiceover, sfx) are remapped segment by segment, so a clip that gets
     shorter or longer keeps its text and sounds attached to the same moment.
     """
+    c = _open_on_content(c)
     d = src.duration
     pts = _boundaries(src)
     old_spans, out = [], []
@@ -307,6 +308,43 @@ def repair(c: Concept, src: SourceMap) -> Concept:
         fixed.voiceover = [v for v in vos if _over_card(v.start, kept)]
     fixed.sfx = [x.model_copy(update={"at": remap(x.at)}) for x in c.sfx if remap(x.at) is not None]
     return fixed
+
+
+def _open_on_content(c: Concept) -> Concept:
+    """Frame 1 must be real footage: leading title cards become a hook line over the first shot.
+
+    Black or blurred title-card openings showed up only in flops when real Shorts were compared.
+    """
+    lead, texts = 0.0, []
+    timeline = list(c.timeline)
+    while len(timeline) > 1 and isinstance(timeline[0], Card):
+        card = timeline.pop(0)
+        lead += segment_duration(card)
+        texts.append(card.text)
+    if not lead:
+        return c
+
+    def shift(t: float) -> float:
+        return max(0.0, t - lead)
+
+    overlays = [
+        o.model_copy(update={"start": shift(o.start), "end": shift(o.end)})
+        for o in c.overlays
+        if o.end - lead > 0.3
+    ]
+    hook = " ".join(" ".join(texts).split()[:10])
+    if hook and not any(o.start < 0.5 and o.position in ("top", "upper") for o in overlays):
+        overlays.insert(0, Overlay(start=0.0, end=2.4, text=hook, style="hook", position="upper"))
+    return c.model_copy(
+        update={
+            "timeline": timeline,
+            "overlays": overlays,
+            "voiceover": [
+                v.model_copy(update={"start": shift(v.start)}) for v in c.voiceover if v.start >= lead
+            ],
+            "sfx": [x.model_copy(update={"at": shift(x.at)}) for x in c.sfx if x.at >= lead],
+        }
+    )
 
 
 def _over_card(t: float, timeline: list[Segment]) -> bool:

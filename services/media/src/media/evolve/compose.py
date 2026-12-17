@@ -31,7 +31,8 @@ MEME_BAR = 420
 FONT_DIRS = ["/usr/share/fonts/opentype/inter", "/usr/share/fonts/truetype/dejavu"]
 # Kept inside Instagram's safe zone: the top ~12% holds the Reels header and the bottom ~22% holds the
 # username, caption and buttons, so text there gets covered.
-POS_Y = {"top": 0.155, "upper": 0.27, "center": 0.48, "lower": 0.7, "bottom": 0.76}
+SAFE_TOP, SAFE_BOTTOM = 220, 480
+POS_Y = {"top": 0.155, "upper": 0.27, "center": 0.48, "lower": 0.68, "bottom": 0.72}
 BRAND_BG = (18, 18, 18)
 
 
@@ -124,7 +125,7 @@ def text_png(
     }.get(style, ("extra", 58, (10, 10, 10), (255, 255, 255, 245), 0))
     weight, size, fg, box, stroke = spec
     font = _font(weight, size)
-    max_w = int(cw * 0.84)
+    max_w = int(cw * 0.70)  # keeps clear of the Reels buttons down the right edge
     lines = _wrap(text.upper() if style in ("hook", "sticker") else text, font, max_w)
     while len(lines) > 4 and size > 36:
         size = int(size * 0.85)
@@ -134,7 +135,11 @@ def text_png(
     block_h = lh * len(lines)
     frac = y_frac if y_frac is not None else POS_Y.get(position, 0.27)
     cy = top_offset + int((ch - top_offset) * frac)
-    y = max(20, min(ch - block_h - 20, cy - block_h // 2))
+    if canvas == (W, H):  # full frame: stay out of the Reels header and the caption/username area
+        lo, hi = SAFE_TOP, H - SAFE_BOTTOM - block_h
+    else:
+        lo, hi = 20, ch - block_h - 20
+    y = max(lo, min(hi, cy - block_h // 2))
     if box:
         pad = 26
         bw = int(max(font.getlength(ln) for ln in lines)) + 2 * pad

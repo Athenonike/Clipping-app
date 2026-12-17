@@ -59,6 +59,18 @@ What the top Reels in this niche do (Dec 2026 study of the most-played #middlepa
   pace it like those: cut every 1-3 s on a new angle or a visible change in the hair.
 - Plain, confident text: white or black blocks, one or two lines, readable at a glance. No clutter.
 
+What separated hits from flops when the same creators' Shorts were compared frame by frame (weak evidence,
+but free to follow):
+- Frame 1 is real footage of the creator or the hair. Never open on a title card, black or blurred: put the
+  hook line over the first shot instead (a leading card is converted automatically).
+- A stranger must get the premise by 2 s, muted or not: first shot + first line, or a hook of 10 words or
+  fewer, framed around the viewer ("If your straight hair won't hold a middle part...").
+- Start the speech at the start of a sentence, never mid-clause. End on a finished sentence.
+- A concrete payoff (the finished look, a verdict, a twist line) lands in the final quarter, with at most a
+  few seconds after it. Product mentions and any ask come after the payoff, never as the payoff.
+- Cut breaths and filler; alternate 1.0 / 1.15 punch-ins to hide jump cuts. Don't chase a cut count.
+- Numbered steps on screen when it is a list ("1. sea salt spray"), strongest item last.
+
 Edit language rules (your output is rendered automatically, exactly as written):
 - timeline is played in order. clip = a span of the source (src_in..src_out, seconds) at speed 1.0-1.5
   (speech stays natural, pitch kept), zoom 1.0-1.4 (a punch-in) with focus top/center/bottom, optional

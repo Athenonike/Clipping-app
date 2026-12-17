@@ -160,15 +160,15 @@ def test_render_every_segment_type(source: SourceMap, tmp_path: Any) -> None:
             hide_source_captions=True,
             source_audio="duck",
             timeline=[
-                Card(duration=0.8, text="does it hold?", bg="blur", src_t=7.0),
                 Split(duration=1.5, top_in=0.0, bottom_in=6.0, top_label="BEFORE", bottom_label="AFTER"),
+                Card(duration=0.8, text="does it hold?", bg="blur", src_t=7.0),
                 Clip(src_in=1.0, src_out=3.0, speed=2.0, zoom=1.4, focus="top"),
                 Still(src_t=4.0, duration=0.8, push_in=True),
                 Clip(src_in=5.0, src_out=6.0, reverse=True),
                 Clip(src_in=6.0, src_out=8.0, freeze_end=0.5),
             ],
             overlays=[Overlay(start=0, end=1.5, text="watch this", style="hook", position="top")],
-            voiceover=[VoiceLine(start=0.5, text="hello")],
+            voiceover=[VoiceLine(start=1.6, text="hello")],
             sfx=[SfxCue(at=0.0, kind="whoosh"), SfxCue(at=1.0, kind="ding")],
         ),
         source,
@@ -190,8 +190,8 @@ def test_heard_maps_source_words_through_cuts(source: SourceMap, tmp_path: Any) 
     c = repair(
         concept(
             timeline=[
-                Card(duration=1.0, text="hi"),
                 Clip(src_in=2.0, src_out=4.0),
+                Card(duration=1.0, text="hi"),
                 Clip(src_in=4.0, src_out=6.0, speed=2.5),
             ]
         ),
@@ -200,8 +200,24 @@ def test_heard_maps_source_words_through_cuts(source: SourceMap, tmp_path: Any) 
     pb = compose.render(c, source, str(tmp_path / "o.mp4"), str(tmp_path / "w"))
     assert len(pb.heard) == 2  # speed is capped at 1.5x, so the sped-up clip keeps its audio
     h = pb.heard[0]
-    assert h.start == pytest.approx(1.0, abs=0.1) and "word4" in h.text and "word9" not in h.text
-    assert "word9" in pb.heard[1].text and pb.heard[1].start >= h.end
+    assert h.start == pytest.approx(0.0, abs=0.15) and "word4" in h.text and "word9" not in h.text
+    second = pb.heard[1]
+    assert "word9" in second.text and second.start >= h.end + 0.9  # pushed back by the silent card
+
+
+def test_repair_opens_on_footage_not_a_card() -> None:
+    src = SourceMap(path="x", duration=10.0, width=1080, height=1920, has_audio=True)
+    r = repair(
+        concept(
+            timeline=[Card(duration=1.0, text="does it hold?"), Clip(src_in=0.0, src_out=4.0)],
+            overlays=[Overlay(start=2.0, end=3.0, text="later", position="lower")],
+        ),
+        src,
+    )
+    assert isinstance(r.timeline[0], Clip)
+    hook = r.overlays[0]
+    assert hook.text == "does it hold?" and hook.start == 0.0 and hook.position == "upper"
+    assert r.overlays[1].start == pytest.approx(1.0)
 
 
 # ---- whole loop on a fake client ------------------------------------------------------------------------
