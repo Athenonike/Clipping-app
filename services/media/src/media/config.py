@@ -1,0 +1,44 @@
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All configuration comes from environment variables (see .env.example at the repo root)."""
+
+    model_config = SettingsConfigDict(env_file=(".env", "../../.env"), extra="ignore")
+
+    database_url: str = Field(..., description="Postgres connection string; same database as the web app.")
+
+    # Cloudflare R2 (S3-compatible). For local dev, point S3_ENDPOINT_URL at MinIO instead.
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str = "clipping-media"
+    s3_endpoint_url: str | None = Field(
+        None, description="Overrides the R2 endpoint, e.g. http://localhost:9000."
+    )
+
+    anthropic_api_key: SecretStr | None = None
+    token_encryption_key: SecretStr | None = Field(
+        None, description="base64 of 32 random bytes; same as web."
+    )
+
+    worker_id: str | None = None
+    worker_concurrency: int = 1
+    worker_lease_seconds: int = 300
+    worker_poll_seconds: float = 5.0
+
+    @property
+    def s3_endpoint(self) -> str | None:
+        if self.s3_endpoint_url:
+            return self.s3_endpoint_url
+        if self.r2_account_id:
+            return f"https://{self.r2_account_id}.r2.cloudflarestorage.com"
+        return None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
