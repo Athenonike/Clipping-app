@@ -68,4 +68,4 @@ def registered_types() -> list[str]:
 # Import handler modules so they register themselves. Add new modules here.
 from ..experiments import jobs as _experiment_jobs  # noqa: E402,F401
 from ..outcomes import jobs as _outcome_jobs  # noqa: E402,F401
-from . import corpus, features, ingest, moments, system, vetting  # noqa: E402,F401
+from . import briefs, corpus, features, ingest, moments, system, vetting  # noqa: E402,F401

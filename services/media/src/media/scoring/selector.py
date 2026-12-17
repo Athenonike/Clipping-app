@@ -7,7 +7,8 @@ Slots come in three arms (contracts ExperimentArm):
 - model: maximal marginal relevance, i.e. best score minus a penalty for similarity to anything already
   picked.
 
-Every arm obeys the same distinctness rule (no two picks at or above the similarity threshold), and the
+Every arm obeys the same distinctness rules (no two picks at or above the similarity threshold, and no two
+picks sharing an exclusive key such as the same hook or the same moment + opening + format), and the
 arms take turns in a seeded, shuffled slot order, so neither the model nor the control gets first claim on
 the best candidates. Model and explore picks also enforce the variety quota (at least 4 hook types and 3
 formats in a set of 30 or more), counting every pick in the set.
@@ -39,6 +40,9 @@ class Candidate:
     predicted_lift: float
     uncertainty: float
     untested: bool = False
+    # Keys no two picks may share, e.g. the hook id and the (moment, opening, format) structure, so two
+    # briefs never differ only in hook and caption text. Empty = no hard key (similarity still applies).
+    exclusive: tuple[str, ...] = ()
 
 
 @dataclass
@@ -104,10 +108,14 @@ class Selector:
     # --- per-arm choices ------------------------------------------------------------------------------------
     def _eligible(self, picked: list[int]) -> list[int]:
         taken = set(picked)
+        used = {k for j in picked for k in self.c[j].exclusive}
         return [
             i
             for i, c in enumerate(self.c)
-            if c.passes_rubric and i not in taken and not any(self.sim.too_similar(i, j) for j in picked)
+            if c.passes_rubric
+            and i not in taken
+            and not used.intersection(c.exclusive)
+            and not any(self.sim.too_similar(i, j) for j in picked)
         ]
 
     def _quota_filter(self, pool: list[int], picked: list[int], remaining: int, k: int) -> list[int]:

@@ -135,7 +135,30 @@ def moment_vectors(conn: Connection[Any], moment_ids: list[str]) -> dict[str, li
     return {str(r["subject_id"]): [float(x) for x in r["e"].strip("[]").split(",")] for r in rows}
 
 
-def candidates_from(specs: list[VariantSpec], scores: BatchScores) -> list[Candidate]:
+def exclusive_keys(conn: Connection[Any], batch_id: str) -> dict[str, tuple[str, ...]]:
+    """Hard distinctness keys per variant: its hook, and its structure (moment + opening + format). Two
+    briefs must differ in source moment, opening or edit format, not only in hook and caption text. The
+    opening comes from the brief engine (workstream 3); variants written without one get only the hook key,
+    and the similarity threshold still applies to them."""
+    rows = _rows(
+        conn,
+        """select v.id, v.hook_id, v.moment_id, v.format::text as format, to_jsonb(v)->>'opening' as opening
+           from public.variants v where v.batch_id = %s""",
+        (batch_id,),
+    )
+    out: dict[str, tuple[str, ...]] = {}
+    for r in rows:
+        keys = [f"hook:{r['hook_id']}"]
+        if r["opening"]:
+            keys.append(f"structure:{r['moment_id']}|{r['opening']}|{r['format']}")
+        out[str(r["id"])] = tuple(keys)
+    return out
+
+
+def candidates_from(
+    specs: list[VariantSpec], scores: BatchScores, keys: dict[str, tuple[str, ...]] | None = None
+) -> list[Candidate]:
+    keys = keys or {}
     return [
         Candidate(
             variant_id=v.variant_id,
@@ -147,6 +170,7 @@ def candidates_from(specs: list[VariantSpec], scores: BatchScores) -> list[Candi
             predicted_lift=r.predicted_lift,
             uncertainty=r.uncertainty,
             untested=u,
+            exclusive=keys.get(str(v.variant_id), ()),
         )
         for v, r, u in zip(specs, scores.results, scores.untested, strict=True)
     ]
@@ -224,7 +248,7 @@ def score_and_select(
     scores = scorer.score_batch(specs, ctx, seed=seed or 0)
     pred_ids = _insert_predictions(conn, org_id, specs, scores.results)
 
-    cands = candidates_from(specs, scores)
+    cands = candidates_from(specs, scores, exclusive_keys(conn, batch_id))
     sim = SimilarityModel(
         [c.text for c in cands],
         [c.moment_id for c in cands],
