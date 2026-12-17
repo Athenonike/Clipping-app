@@ -29,6 +29,7 @@ audio = ["librosa>=0.10.2", "transformers>=4.46", "torch>=2.5"]
 media-api = "media.app:main"
 media-worker = "media.worker:main"
 media-features = "media.features.cli:main"
+media-scorer = "media.scoring.cli:main"
 media-corpus = "media.corpus.cli:main"
 media-outcomes = "media.outcomes.sweep:main"
 media-experiments = "media.experiments.jobs:main"
