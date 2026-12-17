@@ -132,6 +132,42 @@ export interface ExtractFeaturesPayload {
   subject_id: string;
 }
 /**
+ * Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "CorpusCollectPayload".
+ */
+export interface CorpusCollectPayload {
+  platform: "youtube" | "instagram";
+  /**
+   * One seeded niche (media.corpus.niches); all niches when omitted.
+   */
+  niche?: string;
+  /**
+   * Cap on quota this run may spend (YouTube units, Instagram calls).
+   */
+  max_units?: number;
+}
+/**
+ * Virality brief V2. Refresh raw API fields of public videos before they expire; purge what cannot be refreshed.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "CorpusRefreshPayload".
+ */
+export interface CorpusRefreshPayload {
+  limit?: number;
+}
+/**
+ * Virality brief V2. Weekly: mine viral-versus-normal patterns, check them on held-out accounts, write them up, replace the active set.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "BuildPatternsPayload".
+ */
+export interface BuildPatternsPayload {
+  min_support?: number;
+  bootstrap?: number;
+}
+/**
  * Workstream 3. Generate ~300 candidates for a campaign's moments, score, select 30-50 distinct briefs.
  *
  * This interface was referenced by `ClippingContracts`'s JSON-Schema
@@ -174,6 +210,15 @@ export interface PullMetricsPayload {
  */
 export interface ComputeOutcomePayload {
   post_id: string;
+}
+/**
+ * Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "ComputeBaselinePayload".
+ */
+export interface ComputeBaselinePayload {
+  social_account_id: string;
 }
 /**
  * Workstream 5. Score a connected social account and assign a tier.

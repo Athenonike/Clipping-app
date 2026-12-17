@@ -289,6 +289,62 @@ export const contractsSchema = {
         }
       }
     },
+    "CorpusCollectPayload": {
+      "description": "Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform"
+      ],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "youtube",
+            "instagram"
+          ]
+        },
+        "niche": {
+          "description": "One seeded niche (media.corpus.niches); all niches when omitted.",
+          "type": "string"
+        },
+        "max_units": {
+          "description": "Cap on quota this run may spend (YouTube units, Instagram calls).",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "CorpusRefreshPayload": {
+      "description": "Virality brief V2. Refresh raw API fields of public videos before they expire; purge what cannot be refreshed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5000
+        }
+      }
+    },
+    "BuildPatternsPayload": {
+      "description": "Virality brief V2. Weekly: mine viral-versus-normal patterns, check them on held-out accounts, write them up, replace the active set.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_support": {
+          "type": "integer",
+          "minimum": 3,
+          "default": 15
+        },
+        "bootstrap": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000,
+          "default": 400
+        }
+      }
+    },
     "GenerateBriefsPayload": {
       "description": "Workstream 3. Generate ~300 candidates for a campaign's moments, score, select 30-50 distinct briefs.",
       "type": "object",
@@ -368,6 +424,20 @@ export const contractsSchema = {
       ],
       "properties": {
         "post_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "ComputeBaselinePayload": {
+      "description": "Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "social_account_id"
+      ],
+      "properties": {
+        "social_account_id": {
           "type": "string",
           "format": "uuid"
         }
@@ -740,16 +810,40 @@ export const jobRegistry = {
     "handler": "media",
     "workstream": "V3"
   },
+  "compute.baseline": {
+    "payload": "ComputeBaselinePayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V3"
+  },
   "compute.vetting": {
     "payload": "ComputeVettingPayload",
     "result": null,
     "handler": "media",
     "workstream": "5"
+  },
+  "corpus.collect": {
+    "payload": "CorpusCollectPayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V2"
+  },
+  "corpus.refresh": {
+    "payload": "CorpusRefreshPayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V2"
+  },
+  "build.patterns": {
+    "payload": "BuildPatternsPayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V2"
   }
 } as const;
 
 export type JobType = keyof typeof jobRegistry;
-export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.vetting"] as const;
+export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","compute.vetting","corpus.collect","corpus.refresh","build.patterns"] as const;
 
 export interface JobPayloads {
   "system.ping": T.SystemPingPayload;
@@ -760,7 +854,11 @@ export interface JobPayloads {
   "fingerprint.submission": T.FingerprintSubmissionPayload;
   "pull.metrics": T.PullMetricsPayload;
   "compute.outcome": T.ComputeOutcomePayload;
+  "compute.baseline": T.ComputeBaselinePayload;
   "compute.vetting": T.ComputeVettingPayload;
+  "corpus.collect": T.CorpusCollectPayload;
+  "corpus.refresh": T.CorpusRefreshPayload;
+  "build.patterns": T.BuildPatternsPayload;
 }
 
 export interface JobResults {
@@ -772,7 +870,11 @@ export interface JobResults {
   "fingerprint.submission": Record<string, unknown> | null;
   "pull.metrics": Record<string, unknown> | null;
   "compute.outcome": Record<string, unknown> | null;
+  "compute.baseline": Record<string, unknown> | null;
   "compute.vetting": Record<string, unknown> | null;
+  "corpus.collect": Record<string, unknown> | null;
+  "corpus.refresh": Record<string, unknown> | null;
+  "build.patterns": Record<string, unknown> | null;
 }
 
 export const PlatformValues = ["instagram","tiktok","youtube"] as const;
