@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import threading
 from dataclasses import dataclass, field
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel
 
@@ -93,4 +93,4 @@ class Claude:
         parsed = resp.parsed_output
         if resp.stop_reason == "refusal" or parsed is None:
             raise RuntimeError(f"{stage}: no parseable output (stop_reason={resp.stop_reason})")
-        return parsed
+        return cast(T, parsed)

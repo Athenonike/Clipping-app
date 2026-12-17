@@ -59,7 +59,7 @@ def synthesize(text: str, voice: str, out_wav: str, speed: float = 1.12) -> floa
         with _lock:  # the ONNX session is not safe to share across threads
             samples, sr = k.create(text, voice=KOKORO_VOICES.get(voice, "am_puck"), speed=speed, lang="en-us")
         sf.write(out_wav, samples, sr)
-        return len(samples) / sr
+        return float(len(samples) / sr)
     if shutil.which("espeak-ng"):
         v = ESPEAK_VOICES.get(voice, "en-us")
         subprocess.run(  # noqa: S603

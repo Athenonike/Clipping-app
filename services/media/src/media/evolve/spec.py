@@ -42,20 +42,21 @@ class SourceMap(BaseModel):
     height: int
     has_audio: bool
     burned_captions: bool = Field(
-        False, description="Source already has captions burned in (they show whenever its frames show)."
+        default=False,
+        description="Source already has captions burned in (they show whenever its frames show).",
     )
     caption_band: tuple[float, float] = Field(
         (0.54, 0.63), description="Vertical band (fraction of height) where burned captions sit."
     )
     words: list[Word] = []
     sentences: list[tuple[float, float]] = Field(
-        [], description="Spoken sentences or phrases (start, end), split at real pauses in the audio."
+        default=[], description="Spoken sentences or phrases (start, end), split at real pauses in the audio."
     )
     shots: list[Shot] = []
     beats: list[Beat] = []
     summary: str = ""
     comments: list[str] = Field(
-        [], description="Audience comments on the original post: objections, questions."
+        default=[], description="Audience comments on the original post: objections, questions."
     )
     brand: str = ""
 
@@ -80,12 +81,12 @@ class Clip(BaseModel):
     kind: Literal["clip"] = "clip"
     src_in: float
     src_out: float
-    speed: float = Field(1.0, description="1.0 to 1.5. Speech is sped up with its pitch kept.")
-    zoom: float = Field(1.0, description="1.0 full frame to 1.4 punch-in.")
+    speed: float = Field(default=1.0, description="1.0 to 1.5. Speech is sped up with its pitch kept.")
+    zoom: float = Field(default=1.0, description="1.0 full frame to 1.4 punch-in.")
     focus: Focus = "center"
     reverse: bool = False
     mute: bool = False
-    freeze_end: float = Field(0.0, description="Hold the last frame this many seconds (0 to 0.5).")
+    freeze_end: float = Field(default=0.0, description="Hold the last frame this many seconds (0 to 0.5).")
 
 
 class Still(BaseModel):
@@ -94,7 +95,7 @@ class Still(BaseModel):
     duration: float
     zoom: float = 1.0
     focus: Focus = "center"
-    push_in: bool = Field(False, description="Slow zoom while holding.")
+    push_in: bool = Field(default=False, description="Slow zoom while holding.")
 
 
 class Card(BaseModel):
@@ -102,7 +103,9 @@ class Card(BaseModel):
     duration: float
     text: str = Field(description="Big centred text, at most 12 words.")
     bg: Literal["black", "white", "brand", "blur"] = "black"
-    src_t: float | None = Field(None, description="For bg=blur: blurred source frame behind the text.")
+    src_t: float | None = Field(
+        default=None, description="For bg=blur: blurred source frame behind the text."
+    )
 
 
 class Split(BaseModel):
@@ -149,9 +152,9 @@ class Concept(BaseModel):
     )
     hook: str = Field(description="What the viewer sees and hears in the first second.")
     layout: Literal["full", "meme_top"] = "full"
-    meme_caption: str = Field("", description="For layout meme_top: the caption in the white bar.")
+    meme_caption: str = Field(default="", description="For layout meme_top: the caption in the white bar.")
     hide_source_captions: bool = Field(
-        False,
+        default=False,
         description="Blur out the source's burned-in captions (do this when the source audio is muted).",
     )
     source_audio: Literal["keep", "duck", "mute"] = "keep"
@@ -160,7 +163,7 @@ class Concept(BaseModel):
     overlays: list[Overlay] = []
     voiceover: list[VoiceLine] = []
     sfx: list[SfxCue] = []
-    caption: str = Field("", description="Post caption, with #ad for a paid partnership.")
+    caption: str = Field(default="", description="Post caption, with #ad for a paid partnership.")
     parents: list[str] = []
     generation: int = 0
 
@@ -364,6 +367,7 @@ def _open_on_content(c: Concept) -> Concept:
     timeline = list(c.timeline)
     while len(timeline) > 1 and isinstance(timeline[0], Card):
         card = timeline.pop(0)
+        assert isinstance(card, Card)
         lead += segment_duration(card)
         texts.append(card.text)
     if not lead:

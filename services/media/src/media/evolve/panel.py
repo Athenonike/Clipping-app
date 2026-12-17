@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -192,7 +193,7 @@ def judge(
     model: str = PANEL_MODEL,
 ) -> Verdict:
     n = max(1, math.ceil(playback.duration - 0.05))
-    shared: list[dict] = [
+    shared: list[dict[str, Any]] = [
         {"type": "text", "text": f"A video appears in your feed. Length: {playback.duration:.1f} s."}
     ]
     for t, path in frames:

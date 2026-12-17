@@ -14,6 +14,7 @@ import shutil
 import subprocess  # noqa: S404 - fixed binaries, argument lists, no shell
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -146,7 +147,7 @@ def beat_map(
     claude: Claude, path: str, duration: float, words: list[Word], model: str = "claude-sonnet-5-5"
 ) -> _Beats:
     with tempfile.TemporaryDirectory() as tmp:
-        content: list[dict] = []
+        content: list[dict[str, Any]] = []
         t = 0.5
         while t < duration - 0.2:
             p = os.path.join(tmp, f"b{int(t * 10):04d}.jpg")

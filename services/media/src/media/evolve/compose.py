@@ -60,8 +60,8 @@ class Playback:
             lines.append(f'  {h.start:5.1f}-{h.end:5.1f}s  heard ({h.who}): "{h.text}"')
         for a, b, t in self.shown:
             lines.append(f'  {a:5.1f}-{b:5.1f}s  on-screen text: "{t}"')
-        for t, k in self.sfx:
-            lines.append(f"  {t:5.1f}s        sound effect: {k}")
+        for at, kind in self.sfx:
+            lines.append(f"  {at:5.1f}s        sound effect: {kind}")
         if not self.heard:
             lines.append("  (no speech is audible)")
         return "\n".join(lines)
@@ -72,7 +72,7 @@ class Playback:
 
 
 @lru_cache(maxsize=32)
-def _font(weight: str, size: int) -> ImageFont.FreeTypeFont:
+def _font(weight: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     names = {
         "black": ["Inter-Black.otf", "DejaVuSans-Bold.ttf"],
         "bold": ["Inter-Bold.otf", "DejaVuSans-Bold.ttf"],
@@ -86,7 +86,7 @@ def _font(weight: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default(size)
 
 
-def _wrap(text: str, font: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
+def _wrap(text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_w: int) -> list[str]:
     words, lines, cur = text.split(), [], ""
     for w in words:
         trial = f"{cur} {w}".strip()
@@ -150,7 +150,7 @@ def text_png(
             (x0, y - pad // 2, x0 + bw, y + block_h + pad // 2), radius=22, fill=box
         )
         if style == "sticker":
-            layer = layer.rotate(-3, center=(cw // 2, y + block_h // 2), resample=Image.BICUBIC)
+            layer = layer.rotate(-3, center=(cw // 2, y + block_h // 2), resample=Image.Resampling.BICUBIC)
         img.alpha_composite(layer)
         d = ImageDraw.Draw(img)
     for i, ln in enumerate(lines):
