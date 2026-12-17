@@ -61,6 +61,19 @@ E2E=1 S3_ENDPOINT_URL=http://127.0.0.1:9000 R2_ACCESS_KEY_ID=test R2_SECRET_ACCE
   pnpm --filter @clipping/web test                        # job round trip + upload end to end
 ```
 
+## Creator portal (workstream 5)
+
+Creators sign up, fill in a profile (niches, country, minimum rate), connect their own Instagram (Creator or Business),
+TikTok and YouTube accounts by OAuth, and get vetted automatically by the `compute.vetting` job. Vetted creators pick
+briefs from `/creator/briefs`, upload their cut, and once review approves it they preview the exact cut, caption and
+disclosure and tap **Approve this post** for one of their own accounts. Phase 1: they then post by hand and paste the
+link. Nothing is posted without that approval, and per-account daily caps (3 Instagram, 2 TikTok, 2 YouTube) apply.
+Admins override tiers with a logged reason at `/admin/creators`.
+
+Without platform keys, set `OAUTH_MODE=mock`: each "Connect" button opens a local stand-in sign-in page where you type
+any handle, and the vetting job uses synthetic stats for it (a handle containing `bot` fails vetting). Code lives in
+`apps/web/src/lib/creator/`, `apps/web/src/app/creator/`, and `services/media/src/media/{vetting,social}.py`.
+
 ## Interfaces other workstreams build on
 
 | Interface | Where | Used for |
