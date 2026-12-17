@@ -76,7 +76,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Start S3-compatible storage (moto)
         run: |
-          nohup uvx --from 'moto[server]==5.1.*' moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
+          # Own uv cache: the long-running uvx process would otherwise hold setup-uv's cache lock
+          # and make its post-job "uv cache prune" time out.
+          UV_CACHE_DIR="$RUNNER_TEMP/moto-uv-cache" nohup uvx --from 'moto[server]==5.1.*' moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:9000/ >/dev/null && break; sleep 1; done
       - run: pnpm --filter @clipping/contracts --filter @clipping/db build
       - name: Apply migrations to a fresh database
@@ -88,3 +90,6 @@ jobs:
         run: uv sync --frozen && uv run pytest -q
       - name: End to end (web -> queue -> media worker -> web, and R2 upload)
         run: pnpm --filter @clipping/web test
+      - name: Stop storage stand-in
+        if: always()
+        run: pkill -f moto_server || true
