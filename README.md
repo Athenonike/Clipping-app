@@ -74,6 +74,24 @@ E2E=1 S3_ENDPOINT_URL=http://127.0.0.1:9000 R2_ACCESS_KEY_ID=test R2_SECRET_ACCE
 
 Change a contract only with a note to the threads that depend on it.
 
+## Brand dashboard (workstream 4)
+
+`/brand` → brand profile (onboarding) → campaigns. A campaign moves **draft → funded → active ⇄ paused** (or draft → cancelled):
+
+- **Draft**: terms are editable (budget, CPM, install and trial bonus, cap per post, platforms, audience, dates, destination, MMP).
+  Upload source videos (direct to R2 with a progress bar); when ingest finishes, **Write briefs** queues `generate.briefs`.
+- **Fund**: Stripe Checkout for the budget. The campaign turns `funded` when Stripe reports the session paid, by webhook or on
+  the success redirect (both idempotent; the invoice must match org, campaign, session, amount and currency). Terms lock.
+  Without Stripe keys, set `PAYMENTS_DEV_BYPASS=1` locally to simulate payment.
+- **Briefs**: approve, reject or edit (creative fields only; validated against `BriefContent`; old content kept in `audit_log`).
+  A brief is `approved` until launch and `open` (visible to creators) while the campaign is active; pausing moves open briefs
+  back to approved. Briefs a creator already took cannot be changed.
+- **Results**: per post (latest snapshot views, a views-over-time line, clicks, installs, trials, creator earnings), rolled up by
+  creator and by hook type, plus budget left (paid invoices minus ledger earnings).
+
+Code: `apps/web/src/lib/brand/*` (logic, every query scoped to the caller's brand org) and `apps/web/src/app/brand/**` (pages and
+server actions). Tests: `src/lib/brand/*.test.ts` (unit) and `test/brand.test.ts` (database, runs with `E2E=1`).
+
 ## Accounts and keys still needed
 
 Everything comes in through environment variables (`.env` locally; Vercel and the media host's dashboards in
@@ -85,7 +103,7 @@ production). Nothing secret is committed.
 | Cloudflare R2 | A bucket `clipping-media` and an API token with Object Read & Write on it. Add the CORS rule below | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` |
 | Anthropic | An API key with a monthly spend cap | `ANTHROPIC_API_KEY` |
 | Vercel | A project importing this repo, root directory `apps/web` (framework Next.js) | the web variables above |
-| Stripe | An account with Connect (Express) enabled; test mode keys are enough to start | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
+| Stripe | An account with Connect (Express) enabled; test mode keys are enough to start. Add a webhook endpoint `https://<domain>/api/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired` (locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
 | Media host | Fly.io or Modal (build plan); runs `services/media/Dockerfile` twice: `media-api` and `media-worker` | `DATABASE_URL`, `R2_*`, `ANTHROPIC_API_KEY`, `TOKEN_ENCRYPTION_KEY` |
 | (generate yourself) | `openssl rand -base64 32` | `TOKEN_ENCRYPTION_KEY` (same value in web and media) |
 
