@@ -12,12 +12,24 @@ dependencies = [
   "pydantic-settings>=2.6",
   "boto3>=1.35",
   "cryptography>=43",
+  "numpy>=2.5.5",
   "httpx>=0.27",
+  "anthropic>=2.22.0",
+  "faster-whisper>=1.2.1",
+  "fastembed>=0.10.0",
 ]
+
+[project.optional-dependencies]
+# Heavy analyzers for the feature extractor (virality brief V1). Without them those signals are recorded as
+# unavailable. Models download from Hugging Face / PaddlePaddle on first use.
+vision = ["mediapipe>=0.10.20", "paddleocr>=3.0", "paddlepaddle>=3.0", "transformers>=4.46", "torch>=2.5", "pillow>=11"]
+audio = ["librosa>=0.10.2", "transformers>=4.46", "torch>=2.5"]
 
 [project.scripts]
 media-api = "media.app:main"
 media-worker = "media.worker:main"
+media-features = "media.features.cli:main"
+media-corpus = "media.corpus.cli:main"
 media-outcomes = "media.outcomes.sweep:main"
 media-experiments = "media.experiments.jobs:main"
 
@@ -36,7 +48,7 @@ packages = ["src/media"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 
 [tool.ruff]
 line-length = 110
@@ -55,3 +67,8 @@ python_version = "3.12"
 strict = true
 mypy_path = "src"
 packages = ["media"]
+
+[[tool.mypy.overrides]]
+# Optional heavy analyzers (extras "vision" and "audio"); typed as Any where used.
+module = ["mediapipe", "mediapipe.*", "paddleocr", "torch", "transformers", "librosa"]
+ignore_missing_imports = true

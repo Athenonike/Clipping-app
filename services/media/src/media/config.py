@@ -25,6 +25,18 @@ class Settings(BaseSettings):
         None, description="base64 of 32 random bytes; same as web."
     )
 
+    # Workstream 2: ingest and moments.
+    transcriber: str = Field("faster-whisper", description="faster-whisper, or none to skip speech.")
+    whisper_model: str = Field("base", description="base keeps a 10-minute video under 5 minutes on 4 CPUs.")
+    whisper_compute_type: str = "int8"
+    embedding_model: str = Field(
+        "BAAI/bge-small-en-v1.5", description="fastembed model name, or 'hash' for offline tests."
+    )
+    moments_llm_model: str = "claude-opus-5-5"
+    moments_llm_effort: str = "medium"
+    max_source_seconds: float = Field(1800, description="Longer uploads are rejected (30 minutes).")
+    normalize_preset: str = "veryfast"
+
     # Outcome tracking (virality brief V3). Developer-app credentials for token refresh; see the README.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None

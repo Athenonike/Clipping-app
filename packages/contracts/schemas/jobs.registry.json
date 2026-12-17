@@ -11,6 +11,9 @@
     "compute.outcome": { "payload": "ComputeOutcomePayload", "result": null, "handler": "media", "workstream": "V3" },
     "compute.baseline": { "payload": "ComputeBaselinePayload", "result": null, "handler": "media", "workstream": "V3" },
     "report.experiment": { "payload": "ReportExperimentPayload", "result": null, "handler": "media", "workstream": "V5" },
-    "compute.vetting": { "payload": "ComputeVettingPayload", "result": null, "handler": "media", "workstream": "5" }
+    "compute.vetting": { "payload": "ComputeVettingPayload", "result": null, "handler": "media", "workstream": "5" },
+    "corpus.collect": { "payload": "CorpusCollectPayload", "result": null, "handler": "media", "workstream": "V2" },
+    "corpus.refresh": { "payload": "CorpusRefreshPayload", "result": null, "handler": "media", "workstream": "V2" },
+    "build.patterns": { "payload": "BuildPatternsPayload", "result": null, "handler": "media", "workstream": "V2" }
   }
 }
