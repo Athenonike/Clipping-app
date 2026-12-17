@@ -77,12 +77,12 @@ class Clip(BaseModel):
     kind: Literal["clip"] = "clip"
     src_in: float
     src_out: float
-    speed: float = Field(1.0, description="0.5 slow motion to 3.0 speed ramp. Audio is muted when not 1.0.")
-    zoom: float = Field(1.0, description="1.0 full frame to 2.2 tight crop.")
+    speed: float = Field(1.0, description="1.0 to 1.5. Speech is sped up with its pitch kept.")
+    zoom: float = Field(1.0, description="1.0 full frame to 1.4 punch-in.")
     focus: Focus = "center"
     reverse: bool = False
     mute: bool = False
-    freeze_end: float = Field(0.0, description="Hold the last frame this many seconds (0 to 2).")
+    freeze_end: float = Field(0.0, description="Hold the last frame this many seconds (0 to 0.5).")
 
 
 class Still(BaseModel):
@@ -183,64 +183,140 @@ def segment_duration(seg: Segment) -> float:
     return seg.duration
 
 
+# Clean-edit limits. Earlier versions allowed 3x ramps, reversing, muting and blurring the burned-in captions;
+# viewers read all of those as glitches: dead air, flashing captions, a smeared band across the chin.
+SPEED_RANGE = (1.0, 1.5)  # pitch-preserved speech stays natural up to ~1.5x
+MAX_ZOOM = 1.4  # tighter crops of a 1080p source turn soft
+MAX_FREEZE = 0.5
+MAX_STILL = 0.8
+MAX_CARD = 1.2
+SNAP_WINDOW = 0.45  # move a cut up to this far to land between words
+
+
+def _boundaries(src: SourceMap) -> list[float]:
+    """Points where a cut doesn't clip a word: before the first word, between words, after the last."""
+    if not src.words:
+        return []
+    pts = [max(0.0, src.words[0].start - 0.05)]
+    for a, b in zip(src.words, src.words[1:], strict=False):
+        pts.append((a.end + b.start) / 2 if b.start > a.end else b.start)
+    pts.append(min(src.duration, src.words[-1].end + 0.05))
+    return pts
+
+
+def _snap(t: float, pts: list[float]) -> float:
+    if not pts:
+        return t
+    best = min(pts, key=lambda p: abs(p - t))
+    return best if abs(best - t) <= SNAP_WINDOW else t
+
+
 def repair(c: Concept, src: SourceMap) -> Concept:
-    """Clamp a concept into what the renderer can make from `src`. Returns a new concept."""
+    """Clamp a concept into a clean, renderable edit of `src`. Returns a new concept.
+
+    Finished-clock times (overlays, voiceover, sfx) are remapped segment by segment, so a clip that gets
+    shorter or longer keeps its text and sounds attached to the same moment.
+    """
     d = src.duration
-    out: list[Segment] = []
+    pts = _boundaries(src)
+    old_spans, out = [], []
+    t_old = 0.0
     for seg in c.timeline:
+        od = segment_duration(seg)
         seg = seg.model_copy()
         if isinstance(seg, Clip):
-            seg.src_in = _clamp(seg.src_in, 0.0, d - MIN_SEG)
-            seg.src_out = _clamp(seg.src_out, seg.src_in + MIN_SEG, d)
-            seg.speed = _clamp(seg.speed, 0.5, 3.0)
-            seg.zoom = _clamp(seg.zoom, 1.0, 2.2)
-            seg.freeze_end = _clamp(seg.freeze_end, 0.0, 2.0)
-            if seg.reverse:  # reversing buffers every frame in memory: cap the span
-                seg.src_in = max(seg.src_in, seg.src_out - 6.0)
+            seg.src_in = _clamp(_snap(seg.src_in, pts), 0.0, d - MIN_SEG)
+            seg.src_out = _clamp(_snap(seg.src_out, pts), seg.src_in + MIN_SEG, d)
+            seg.speed = _clamp(seg.speed, *SPEED_RANGE)
+            seg.zoom = _clamp(seg.zoom, 1.0, MAX_ZOOM)
+            seg.freeze_end = _clamp(seg.freeze_end, 0.0, MAX_FREEZE)
+            seg.reverse = False
+            seg.mute = False
         elif isinstance(seg, Still):
             seg.src_t = _clamp(seg.src_t, 0.0, d - 0.05)
-            seg.duration = _clamp(seg.duration, MIN_SEG, 4.0)
-            seg.zoom = _clamp(seg.zoom, 1.0, 2.2)
+            seg.duration = _clamp(seg.duration, MIN_SEG, MAX_STILL)
+            seg.zoom = _clamp(seg.zoom, 1.0, MAX_ZOOM)
         elif isinstance(seg, Card):
-            seg.duration = _clamp(seg.duration, MIN_SEG, 4.0)
-            seg.text = " ".join(seg.text.split()[:14])
+            seg.duration = _clamp(seg.duration, MIN_SEG, MAX_CARD)
+            seg.text = " ".join(seg.text.split()[:12])
             if seg.src_t is not None:
-                seg.src_t = _clamp(seg.src_t, 0.0, d - 0.05)
+                seg.src_t = _clamp(seg.src_t, 0.0, d - seg.duration - 0.05)
         elif isinstance(seg, Split):
-            seg.top_speed = _clamp(seg.top_speed, 0.5, 3.0)
-            seg.bottom_speed = _clamp(seg.bottom_speed, 0.5, 3.0)
-            longest = max(seg.top_speed, seg.bottom_speed)
+            seg.top_speed = _clamp(seg.top_speed, *SPEED_RANGE)
+            seg.bottom_speed = _clamp(seg.bottom_speed, *SPEED_RANGE)
             seg.top_in = _clamp(seg.top_in, 0.0, d - MIN_SEG)
             seg.bottom_in = _clamp(seg.bottom_in, 0.0, d - MIN_SEG)
             room = min((d - seg.top_in) / seg.top_speed, (d - seg.bottom_in) / seg.bottom_speed)
-            seg.duration = _clamp(seg.duration, MIN_SEG, max(MIN_SEG, min(room, 8.0 / max(1.0, longest / 2))))
+            seg.duration = _clamp(seg.duration, MIN_SEG, max(MIN_SEG, min(room, 6.0)))
+            if seg.audio == "none":
+                seg.audio = "bottom"
         if segment_duration(seg) >= MIN_SEG:
+            old_spans.append((t_old, od))
             out.append(seg)
+        t_old += od
     # Trim the tail so the whole video stays under MAX_SECONDS.
-    total, kept = 0.0, []
-    for seg in out:
-        if total + segment_duration(seg) > MAX_SECONDS:
+    total, kept, new_spans = 0.0, [], []
+    for seg, span in zip(out, old_spans, strict=False):
+        nd = segment_duration(seg)
+        if total + nd > MAX_SECONDS:
             break
         kept.append(seg)
-        total += segment_duration(seg)
+        new_spans.append((span, (total, nd)))
+        total += nd
     if not kept:
         kept = [Clip(src_in=0.0, src_out=min(d, 10.0))]
         total = segment_duration(kept[0])
-    fixed = c.model_copy(update={"timeline": kept})
-    fixed.overlays = [
-        o.model_copy(
-            update={
-                "start": _clamp(o.start, 0, total),
-                "end": _clamp(o.end, o.start + 0.2, total),
-                "text": " ".join(o.text.split()[:16]),
-            }
+        new_spans = [((0.0, total), (0.0, total))]
+
+    def remap(t: float) -> float | None:
+        for (os_, od), (ns, nd) in new_spans:
+            if os_ <= t < os_ + od or (t == os_ + od and od > 0):
+                return ns + (t - os_) / od * nd if od > 0 else ns
+        return None
+
+    fixed = c.model_copy(update={"timeline": kept, "hide_source_captions": False})
+    ovs = []
+    for o in c.overlays:
+        a, b = remap(o.start), remap(min(o.end, t_old) - 1e-6)
+        if a is None:
+            continue
+        b = b if b is not None and b > a else min(total, a + (o.end - o.start))
+        pos = "upper" if o.position == "center" else o.position  # the face lives in the centre
+        ovs.append(
+            o.model_copy(
+                update={
+                    "start": a,
+                    "end": max(a + 0.8, min(b, total)),
+                    "position": pos,
+                    "text": " ".join(o.text.split()[:16]),
+                }
+            )
         )
-        for o in c.overlays
-        if o.start < total
-    ]
-    fixed.voiceover = [v for v in c.voiceover if v.start < total - 0.3 and v.text.strip()]
-    fixed.sfx = [s for s in c.sfx if 0 <= s.at < total]
+    fixed.overlays = ovs
+    vos = []
+    for v in c.voiceover:
+        a = remap(v.start)
+        if a is None or a > total - 0.3 or not v.text.strip():
+            continue
+        vos.append(v.model_copy(update={"start": a}))
+    fixed.voiceover = vos
+    if src.burned_captions:
+        # The creator's captions are in the picture: the creator's voice must be what is heard, or the words
+        # on screen contradict the audio. Narration only plays over segments without source captions (cards).
+        fixed.source_audio = "keep"
+        fixed.voiceover = [v for v in vos if _over_card(v.start, kept)]
+    fixed.sfx = [x.model_copy(update={"at": remap(x.at)}) for x in c.sfx if remap(x.at) is not None]
     return fixed
+
+
+def _over_card(t: float, timeline: list[Segment]) -> bool:
+    cur = 0.0
+    for seg in timeline:
+        dur = segment_duration(seg)
+        if cur <= t < cur + dur:
+            return isinstance(seg, Card) and seg.bg != "blur"
+        cur += dur
+    return False
 
 
 def total_duration(c: Concept) -> float:

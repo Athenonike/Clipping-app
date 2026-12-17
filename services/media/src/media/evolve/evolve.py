@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import compose, panel
+from . import compose, panel, qc
 from .director import Director, explain_winners
 from .llm import BudgetExceeded, Claude
 from .spec import Clip, Concept, SourceMap, repair
@@ -29,6 +29,13 @@ class Entry:
     verdict: panel.Verdict | None = None
     playback: str = ""
     error: str = ""
+    qc: list[str] = field(default_factory=list)
+
+    def feedback(self) -> str:
+        fb = self.verdict.feedback() if self.verdict else ""
+        if self.qc:
+            fb += "\nGLITCH CHECK FAILED (each costs fitness; never repeat): " + "; ".join(self.qc)
+        return fb
 
     @property
     def fitness(self) -> float:
@@ -59,8 +66,11 @@ def _evaluate(claude: Claude, run: Run, c: Concept) -> Entry:
         e.cover = os.path.join(vid_dir, f"{c.id}.jpg")
         compose.cover(e.video, e.cover)
         e.playback = pb.describe()
+        e.qc = qc.check(e.video, c, pb.duration)
         frames = compose.frames_for_panel(e.video, pb.duration, os.path.join(work, "panel"))
         e.verdict = panel.judge(claude, c.id, frames, pb)
+        if e.qc:
+            e.verdict.fitness = max(0.0, e.verdict.fitness - qc.PENALTY * len(e.qc))
     except BudgetExceeded:
         raise
     except Exception as exc:  # noqa: BLE001 - a broken concept dies, the run goes on
@@ -76,6 +86,8 @@ def _evaluate_all(claude: Claude, run: Run, concepts: list[Concept], workers: in
     for e in entries:
         run.entries[e.concept.id] = e
         status = e.verdict.summary() if e.verdict else f"FAILED {e.error[:200]}"
+        if e.qc:
+            status += f" | glitches: {'; '.join(e.qc)}"
         run.log(f"  {e.concept.id} {e.concept.name!r} [{e.concept.format}]: {status}")
     return entries
 
@@ -134,10 +146,10 @@ def evolve(
             dead = [e for e in ranked[survivors:] if e.concept.id in run.generations[-1]]
             log(f"Generation {gen}: survivors {[e.concept.id for e in keep]}; breeding...")
             children = director.breed(
-                [(e.concept, e.verdict.feedback()) for e in keep if e.verdict],
+                [(e.concept, e.feedback()) for e in keep if e.verdict],
                 n_children=population - wild,
                 n_wild=wild,
-                graveyard=[(e.concept, e.verdict.feedback()) for e in dead if e.verdict][:8],
+                graveyard=[(e.concept, e.feedback()) for e in dead if e.verdict][:8],
             )
             children = _label(children, gen, src)
             _evaluate_all(claude, run, children)
@@ -154,7 +166,7 @@ def finalize(claude: Claude, run: Run, n: int = 5) -> list[dict[str, Any]]:
     top = run.ranked()[:n]
     notes = {}
     try:
-        fn = explain_winners(claude, [(e.concept, e.verdict.feedback()) for e in top if e.verdict])
+        fn = explain_winners(claude, [(e.concept, e.feedback()) for e in top if e.verdict])
         notes = {p.concept_id: p for p in fn.picks}
     except Exception as exc:  # noqa: BLE001 - notes are nice to have
         run.log(f"notes failed: {exc}")
@@ -209,6 +221,7 @@ def save(run: Run, claude: Claude) -> None:
             "concept": e.concept.model_dump(),
             "video": os.path.relpath(e.video, run.out) if e.video else "",
             "error": e.error,
+            "qc": e.qc,
             "playback": e.playback,
             "verdict": None
             if not v

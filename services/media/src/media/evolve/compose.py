@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from ..analysis.ffmpeg import run
 from . import voice
@@ -29,7 +29,9 @@ ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv4
 AENC = ["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]
 MEME_BAR = 420
 FONT_DIRS = ["/usr/share/fonts/opentype/inter", "/usr/share/fonts/truetype/dejavu"]
-POS_Y = {"top": 0.12, "upper": 0.27, "center": 0.48, "lower": 0.75, "bottom": 0.87}
+# Kept inside Instagram's safe zone: the top ~12% holds the Reels header and the bottom ~22% holds the
+# username, caption and buttons, so text there gets covered.
+POS_Y = {"top": 0.155, "upper": 0.27, "center": 0.48, "lower": 0.7, "bottom": 0.76}
 BRAND_BG = (18, 18, 18)
 
 
@@ -196,6 +198,11 @@ def _atempo(speed: float) -> str:
     return ",".join(parts)
 
 
+def _fades(total: float, d: float = 0.03) -> str:
+    """Short fades at every cut so joins never click."""
+    return f"afade=t=in:d={d},afade=t=out:st={max(0.0, total - d):.3f}:d={d}"
+
+
 def _encode_clip(seg: Clip, src: SourceMap, hide: bool, out: str) -> None:
     dur = seg.src_out - seg.src_in
     vf = [_hide_band(src, hide)]
@@ -210,7 +217,7 @@ def _encode_clip(seg: Clip, src: SourceMap, hide: bool, out: str) -> None:
     keep_audio = src.has_audio and not seg.mute and not seg.reverse and 0.75 <= seg.speed <= 1.6
     fc = f"[0:v]{','.join(vf)}[v]"
     if keep_audio:
-        fc += f";[0:a]aresample=48000,{_atempo(seg.speed)},apad,atrim=0:{total:.3f}[a]"
+        fc += f";[0:a]aresample=48000,{_atempo(seg.speed)},apad,atrim=0:{total:.3f},{_fades(total)}[a]"
     else:
         fc += f";anullsrc=r=48000:cl=stereo,atrim=0:{total:.3f}[a]"
     run(
@@ -265,32 +272,50 @@ def _encode_still(seg: Still, src: SourceMap, hide: bool, out: str) -> None:
 
 
 def _encode_card(seg: Card, src: SourceMap, work: str, idx: int, out: str) -> None:
+    """A full-screen text card. bg=blur plays the source live behind the text (blurred, with its sound),
+    so the card never becomes dead air; other backgrounds are silent solid colours."""
     png = os.path.join(work, f"card{idx}.png")
-    bg_png = os.path.join(work, f"cardbg{idx}.png")
     if seg.bg == "blur" and seg.src_t is not None:
+        text_png(seg.text, "hook", "center", png)
+        fc = (
+            f"[0:v]setpts=PTS-STARTPTS,fps={FPS},scale={W}:{H},gblur=sigma=28,eq=brightness=-0.12,setsar=1[bg];"
+            f"[bg][1:v]overlay=0:0[v]"
+        )
+        if src.has_audio:
+            fc += f";[0:a]aresample=48000,apad,atrim=0:{seg.duration:.3f},{_fades(seg.duration)}[a]"
+        else:
+            fc += f";anullsrc=r=48000:cl=stereo,atrim=0:{seg.duration:.3f}[a]"
         run(
             [
                 "-y",
                 "-ss",
                 f"{seg.src_t:.3f}",
+                "-t",
+                f"{seg.duration + 0.1:.3f}",
                 "-i",
                 src.path,
-                "-frames:v",
+                "-loop",
                 "1",
-                "-vf",
-                f"scale={W}:{H}",
-                bg_png,
+                "-i",
+                png,
+                "-filter_complex",
+                fc,
+                "-map",
+                "[v]",
+                "-map",
+                "[a]",
+                "-t",
+                f"{seg.duration:.3f}",
+                *ENC,
+                *AENC,
+                out,
             ]
         )
-        bg = Image.open(bg_png).convert("RGB").filter(ImageFilter.GaussianBlur(30))
-        bg = Image.blend(bg, Image.new("RGB", (W, H), (0, 0, 0)), 0.45)
-        style = "hook"
-    else:
-        color = {"black": (8, 8, 8), "white": (250, 250, 250), "brand": BRAND_BG}.get(seg.bg, (8, 8, 8))
-        bg = Image.new("RGB", (W, H), color)
-        style = "meme" if seg.bg == "white" else "hook"
-    bg.save(bg_png)
-    text_png(seg.text, style, "center", png)
+        return
+    bg_png = os.path.join(work, f"cardbg{idx}.png")
+    color = {"black": (8, 8, 8), "white": (250, 250, 250), "brand": BRAND_BG}.get(seg.bg, (8, 8, 8))
+    Image.new("RGB", (W, H), color).save(bg_png)
+    text_png(seg.text, "meme" if seg.bg == "white" else "hook", "center", png)
     run(
         [
             "-y",
@@ -342,7 +367,9 @@ def _encode_split(seg: Split, src: SourceMap, hide: bool, work: str, idx: int, o
     src_idx = {"top": 0, "bottom": 1}.get(seg.audio)
     sp = seg.top_speed if seg.audio == "top" else seg.bottom_speed
     if src_idx is not None and src.has_audio and 0.75 <= sp <= 1.6:
-        parts.append(f"[{src_idx}:a]aresample=48000,{_atempo(sp)},apad,atrim=0:{seg.duration:.3f}[a]")
+        parts.append(
+            f"[{src_idx}:a]aresample=48000,{_atempo(sp)},apad,atrim=0:{seg.duration:.3f},{_fades(seg.duration)}[a]"
+        )
     else:
         parts.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{seg.duration:.3f}[a]")
     run(
@@ -453,6 +480,12 @@ def render(concept: Concept, src: SourceMap, out_path: str, work: str) -> Playba
                 b = t + min(seg.src_out - seg.src_in, ws[-1].end - seg.src_in) / seg.speed
                 who = "creator" if src_level >= 1 else "creator, quiet under voiceover"
                 pb.heard.append(Heard(a, b, " ".join(w.text for w in ws), who))
+        if isinstance(seg, Card) and seg.bg == "blur" and seg.src_t is not None and src_level > 0:
+            ws = src.words_between(seg.src_t, seg.src_t + seg.duration)
+            if ws:
+                pb.heard.append(
+                    Heard(t, t + d, " ".join(w.text for w in ws), "creator, behind a blurred card")
+                )
         t += d
     pb.duration = t
 
@@ -492,11 +525,21 @@ def render(concept: Concept, src: SourceMap, out_path: str, work: str) -> Playba
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ImageDraw.Draw(img).rectangle((0, 0, W, MEME_BAR), fill=(255, 255, 255, 255))
         cap = os.path.join(work, "memecap.png")
-        text_png(concept.meme_caption or concept.hook, "meme", "center", cap, canvas=(W, MEME_BAR))
+        text_png(
+            concept.meme_caption or concept.hook,
+            "meme",
+            "center",
+            cap,
+            canvas=(W, MEME_BAR),
+            y_frac=0.6,  # below the Reels header that covers the top of the screen
+        )
         img.alpha_composite(Image.open(cap), (0, 0))
         img.save(bar)
+        # Whole frame, scaled to fit under the bar (never crop off the hair), over a blurred fill.
+        area = H - MEME_BAR
         parts.append(
-            f"[0:v]crop={W}:{H - MEME_BAR}:0:{int(MEME_BAR * 0.35)},pad={W}:{H}:0:{MEME_BAR}:white[mv]"
+            f"[0:v]split[m1][m2];[m1]scale={W}:{H},crop={W}:{area},gblur=sigma=30,eq=brightness=-0.1[mfill];"
+            f"[m2]scale=-2:{area}[mfg];[mfill][mfg]overlay=(W-w)/2:0,pad={W}:{H}:0:{MEME_BAR}:white[mv]"
         )
         k = add("-loop", "1", "-i", bar)
         parts.append(f"[mv][{k}:v]overlay=0:0:shortest=1[mb]")

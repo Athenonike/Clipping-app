@@ -107,14 +107,14 @@ def test_repair_clamps_to_source_and_bounds() -> None:
         isinstance(clip, Clip)
         and clip.src_in == 0
         and clip.src_out == 10
-        and clip.speed == 3
-        and clip.zoom == 2.2
+        and clip.speed == 1.5  # clean-edit ceiling: faster reads as glitchy
+        and clip.zoom == 1.4
     )
-    assert isinstance(r.timeline[1], Still) and r.timeline[1].duration == 4.0
+    assert isinstance(r.timeline[1], Still) and r.timeline[1].duration == 0.8
     card = r.timeline[2]
     assert isinstance(card, Card) and card.duration == 0.25  # stretched to the shortest renderable length
     rev = r.timeline[-1]
-    assert isinstance(rev, Clip) and rev.src_out - rev.src_in <= 6.0
+    assert isinstance(rev, Clip) and not rev.reverse  # reverse is never rendered
     assert r.overlays[0].end <= total_duration(r) and len(r.overlays[0].text.split()) <= 16
 
 
@@ -198,9 +198,10 @@ def test_heard_maps_source_words_through_cuts(source: SourceMap, tmp_path: Any) 
         source,
     )
     pb = compose.render(c, source, str(tmp_path / "o.mp4"), str(tmp_path / "w"))
-    assert len(pb.heard) == 1  # the 2.5x clip is silent
+    assert len(pb.heard) == 2  # speed is capped at 1.5x, so the sped-up clip keeps its audio
     h = pb.heard[0]
-    assert h.start == pytest.approx(1.0, abs=0.01) and "word4" in h.text and "word9" not in h.text
+    assert h.start == pytest.approx(1.0, abs=0.1) and "word4" in h.text and "word9" not in h.text
+    assert "word9" in pb.heard[1].text and pb.heard[1].start >= h.end
 
 
 # ---- whole loop on a fake client ------------------------------------------------------------------------

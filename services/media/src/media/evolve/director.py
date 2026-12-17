@@ -40,24 +40,45 @@ You do not "trim and add a caption". Each concept is a different IDEA for the sa
 - question hook: a question the viewer wants answered, answered at the end so they stay
 Combine and invent beyond these. Vary length (7-30 s), pacing, order, voice, text style and opening.
 
+Craft bar: the result must look like a professional editor cut it. Anything that reads as a glitch kills a
+video, however clever the idea: dead air, flashing or mismatched captions, jumpy speed ramps, awkward freezes,
+cuts in the middle of a word, text that flashes by too fast to read, two texts on top of each other. Every
+render is machine-checked for these and penalised. Creativity comes from the IDEA, the ORDER, the OPENING and
+the WRITING, not from effects.
+
+What the top Reels in this niche do (Dec 2026 study of the most-played #middlepart / #menshairstyle Reels,
+2.9M-15.6M plays each):
+- They are short: most run 11-29 s. Aim for 15-25 s; only go longer if every second teaches something.
+- The finished hair is the hook. The best ones open on the result (or a hard before/after) in the first
+  second, then show how. Never open on setup, a logo or a slow card.
+- One idea per video, said in one plain line ("Same haircut, different energy", "No more fades, get a flow
+  cut", "How to style flat, straight hair"). The on-screen hook is that line, not a paragraph.
+- Steps are named, short and concrete: product + action ("sea salt spray as a base", "a touch of pomade").
+  Numbered steps read as a saveable guide; saves and shares come from "show this to your barber" value.
+- Most of the biggest ones are wordless reveals set to a trending song. Ours keeps the creator's voice, so
+  pace it like those: cut every 1-3 s on a new angle or a visible change in the hair.
+- Plain, confident text: white or black blocks, one or two lines, readable at a glance. No clutter.
+
 Edit language rules (your output is rendered automatically, exactly as written):
-- timeline is played in order. clip = a span of the source (src_in..src_out, seconds) at a speed (0.5-3),
-  zoom (1-2.2) with focus top/center/bottom, optional reverse and freeze_end. still = a held frame (optional
-  push_in). card = a full-screen text card (bg black/white/brand, or blur = blurred source frame at src_t).
-  split = top/bottom split screen from two source times with labels.
-- overlays / voiceover / sfx times are on the FINISHED video's clock (seconds from its start). Compute them
-  from your timeline. Keep every overlay readable: at most ~8 words on screen at once, on screen >= 1.2 s.
-- voiceover is synthetic narration (a clearly AI voice, about 2.7 words per second). It is NOT the creator.
-  Never write it in first person as if it were the creator ("I", "my hair") - write as a narrator or as the
-  viewer's inner voice. When you use voiceover, set source_audio to duck or mute.
-- The source may have the creator's captions burned into the picture (a band just below the face). If the
-  creator's own audio is muted or ducked under voiceover, or clips are reordered so their words no longer
-  match, set hide_source_captions = true (the band is blurred).
-- Source audio only survives at speeds 0.75-1.6 and not reversed; otherwise that clip is silent.
+- timeline is played in order. clip = a span of the source (src_in..src_out, seconds) at speed 1.0-1.5
+  (speech stays natural, pitch kept), zoom 1.0-1.4 (a punch-in) with focus top/center/bottom, optional
+  freeze_end up to 0.5 s. still = a held frame up to 0.8 s (optional push_in). card = full-screen text up to
+  1.2 s: bg=blur plays the source live and blurred behind the text, with its sound (preferred: no dead air);
+  black/white/brand cards are silent. split = top/bottom split screen from two source times with labels.
+- Cut on sentence or phrase boundaries from the timed speech. Cuts are snapped to the nearest gap between
+  words. Jump cuts that drop pauses and filler are good; every second should carry speech or a payoff.
+- The creator's own speech is the soundtrack. The source has the creator's captions burned into the picture,
+  so the audio must be the creator's real words in order within each clip; narration (voiceover) is only
+  allowed over silent cards (it is dropped elsewhere). Voiceover is a clearly synthetic narrator, never the
+  creator, never first person as the creator.
+- overlays / sfx times are on the FINISHED video's clock (seconds from its start). Compute them from your
+  timeline. Overlays: at most ~7 words, on screen at least 1.2 s and long enough to read (~3 words/s), never
+  two at once in the same position, positions top/upper/lower/bottom (the face is in the middle; the burned
+  captions sit just below the face). Use few overlays: one strong hook line beats five labels.
+- Sound effects are subtle accents on cuts (whoosh, pop, ding, hit); at most one every couple of seconds.
 - Do not invent footage that does not exist, do not imply the creator said something they didn't, never put a
   real person's name or likeness claim in the video (e.g. celebrity lookalikes), and never claim results
   the product can't promise. It is a paid partnership: captions end with #ad.
-- Use the exact second ranges from the beat map; don't cut mid-word unless intentional.
 """
 
 
@@ -119,8 +140,8 @@ class Director:
             (
                 f"Invent {n} concepts. Each must be a different core idea (not the same edit with a new "
                 f"caption), and together they should span very different formats, lengths, openings and "
-                f"tones. Make at least two use voiceover, at least one a split screen, at least one a meme "
-                f"layout, and at least two hook directly on a real comment. Give each a vivid name and say "
+                f"tones. Include at least one split screen, one meme layout, and two that hook directly on "
+                f"a real comment. Give each a vivid name and say "
                 f"in `strategy` why a scroller stops and stays."
             ),
         )

@@ -1,0 +1,56 @@
+"""Automatic quality control: catch what viewers read as glitches before anyone (or the panel) sees a render.
+
+Checks the finished file, not the plan: dead air, frozen picture, black frames, clipped audio, and text
+overlays stacked on top of each other. Each issue costs fitness in the tournament and goes back to the
+director as a note, so glitchy ideas die even if the simulated audience happens to like them.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess  # noqa: S404 - fixed binaries, argument lists, no shell
+
+from .spec import Concept, Still, segment_duration
+
+PENALTY = 12.0  # fitness points per issue
+
+
+def _ffmpeg_stderr(args: list[str]) -> str:
+    cmd = [shutil.which("ffmpeg") or "ffmpeg", "-hide_banner", "-nostdin", *args]
+    return subprocess.run(cmd, capture_output=True, text=True, check=False).stderr  # noqa: S603
+
+
+def check(video: str, concept: Concept, duration: float) -> list[str]:
+    issues: list[str] = []
+    err = _ffmpeg_stderr(["-i", video, "-af", "silencedetect=noise=-42dB:d=0.9", "-vn", "-f", "null", "-"])
+    for a, b in re.findall(r"silence_start: ([0-9.]+).*?silence_end: ([0-9.]+)", err, re.S):
+        issues.append(f"dead air {float(a):.1f}-{float(b):.1f}s (no speech, voice or sound)")
+    # Intentional holds (stills, freeze_end) are allowed up to their planned length.
+    planned = max([s.duration for s in concept.timeline if isinstance(s, Still)] + [0.0]) + 0.6
+    err = _ffmpeg_stderr(
+        ["-i", video, "-vf", f"freezedetect=n=-55dB:d={max(1.2, planned):.2f}", "-an", "-f", "null", "-"]
+    )
+    for a in re.findall(r"freeze_start: ([0-9.]+)", err):
+        issues.append(f"picture frozen from {float(a):.1f}s")
+    err = _ffmpeg_stderr(["-i", video, "-vf", "blackdetect=d=0.3:pix_th=0.06", "-an", "-f", "null", "-"])
+    cards_black = any(getattr(s, "bg", "") == "black" for s in concept.timeline)
+    if not cards_black:
+        for a in re.findall(r"black_start:([0-9.]+)", err):
+            issues.append(f"black frames at {float(a):.1f}s")
+    err = _ffmpeg_stderr(["-i", video, "-af", "astats=metadata=0", "-vn", "-f", "null", "-"])
+    m = re.search(r"Peak level dB: ([-0-9.]+)", err)
+    if m and float(m.group(1)) > -0.3:
+        issues.append("audio clips (too loud)")
+    ovs = sorted(concept.overlays, key=lambda o: o.start)
+    for a, b in zip(ovs, ovs[1:], strict=False):
+        if b.start < a.end - 0.15 and a.position == b.position:
+            issues.append(f"two text overlays on top of each other at {b.start:.1f}s")
+    for o in concept.overlays:
+        words = len(o.text.split())
+        if o.end - o.start < max(1.0, words / 3.5):
+            issues.append(f'text "{o.text[:30]}" on screen too briefly to read')
+    total = sum(segment_duration(s) for s in concept.timeline)
+    if abs(total - duration) > 0.5:
+        issues.append(f"length mismatch: planned {total:.1f}s, got {duration:.1f}s")
+    return issues
