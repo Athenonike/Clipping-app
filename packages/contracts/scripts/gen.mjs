@@ -68,6 +68,7 @@ try {
   execFileSync(
     "uvx",
     [
+      "--python", "3.12",
       "--from", "datamodel-code-generator==0.34.0",
       "datamodel-codegen",
       "--input", schemaPath,
