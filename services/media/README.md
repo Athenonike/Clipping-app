@@ -40,6 +40,12 @@ uv run ruff check . && uv run mypy
 Storage helpers (`media.storage`) and token encryption (`media.crypto`) match the web app's byte for byte; tests in both
 languages share the same vectors.
 
+## Pattern library (virality brief V2)
+
+`src/media/corpus/` collects public Shorts and Reels through the YouTube Data API and the Instagram Graph API,
+labels each against the same account's median, and mines weekly patterns with a held-out check. Jobs
+`corpus.collect`, `corpus.refresh`, `build.patterns`; run `uv run media-corpus sweep` from cron (hourly is
+plenty). Without API keys set `CORPUS_FAKE_APIS=1`. Details in `src/media/corpus/README.md`.
 ## Outcome tracking (virality brief V3)
 
 `src/media/outcomes/` turns every published post into 1 h, 24 h and 72 h metric snapshots and, at 72 h, a lift label
