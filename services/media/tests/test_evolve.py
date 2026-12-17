@@ -300,3 +300,11 @@ def test_budget_stops_calls() -> None:
     led.charge("x", "claude-opus-5-5", SimpleNamespace(input_tokens=10_000, output_tokens=0))
     with pytest.raises(BudgetExceeded):
         led.check()
+
+
+def test_repair_gives_the_last_word_room_to_land() -> None:
+    src = SourceMap(path="x", duration=10.0, width=1080, height=1920, has_audio=True)
+    r = repair(concept(timeline=[Clip(src_in=0.0, src_out=10.0)]), src)
+    last = r.timeline[-1]
+    assert isinstance(last, Clip) and last.freeze_end > 0  # source ends here, so the tail is a short hold
+    assert total_duration(r) == pytest.approx(10.5)

@@ -112,6 +112,7 @@ def evolve(
     wild: int = 2,
     judge_control: bool = True,
     seed: list[Concept] | None = None,
+    feedback: str = "",
     log: Callable[[str], None] = print,
 ) -> Run:
     """`seed` replaces the director's generation-0 ideas (e.g. concepts written by hand or a previous run)."""
@@ -129,7 +130,7 @@ def evolve(
         log("Judging the original upload as the control...")
         run.control = _evaluate(claude, run, ctrl)
         log(f"  control: {run.control.verdict.summary() if run.control.verdict else run.control.error}")
-    director = Director(claude, src)
+    director = Director(claude, src, feedback=feedback)
     t0 = time.time()
     try:
         log(

@@ -32,6 +32,7 @@ FONT_DIRS = ["/usr/share/fonts/opentype/inter", "/usr/share/fonts/truetype/dejav
 # Kept inside Instagram's safe zone: the top ~12% holds the Reels header and the bottom ~22% holds the
 # username, caption and buttons, so text there gets covered.
 SAFE_TOP, SAFE_BOTTOM = 220, 480
+END_FADE = 0.35  # the room tone fades out under the held last frame instead of stopping dead
 POS_Y = {"top": 0.155, "upper": 0.27, "center": 0.48, "lower": 0.68, "bottom": 0.72}
 BRAND_BG = (18, 18, 18)
 
@@ -589,7 +590,8 @@ def render(concept: Concept, src: SourceMap, out_path: str, work: str) -> Playba
         pb.sfx.append((cue.at, cue.kind))
     amix.append(
         f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0,"
-        f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]"
+        f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+        f"afade=t=out:st={max(0.0, pb.duration - END_FADE):.3f}:d={END_FADE}[aout]"
     )
     run(
         [

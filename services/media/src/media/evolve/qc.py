@@ -16,6 +16,7 @@ from .spec import Concept, Still, segment_duration
 PENALTY = 12.0  # fitness points per issue
 
 
+ABRUPT_END_DB = -32.0
 FLASH_WINDOW = 0.1  # 3 frames at 30 fps
 
 
@@ -36,6 +37,12 @@ def check(video: str, concept: Concept, duration: float) -> list[str]:
     )
     for a in re.findall(r"freeze_start: ([0-9.]+)", err):
         issues.append(f"picture frozen from {float(a):.1f}s")
+    # The last word needs room to land: sound still loud in the final quarter second means it was cut off.
+    tail = max(0.0, duration - 0.25)
+    err = _ffmpeg_stderr(["-ss", f"{tail:.3f}", "-i", video, "-af", "volumedetect", "-vn", "-f", "null", "-"])
+    m = re.search(r"mean_volume: (-?[0-9.]+) dB", err)
+    if m and float(m.group(1)) > ABRUPT_END_DB:
+        issues.append(f"ends abruptly: sound still at {float(m.group(1)):.0f} dB in the last quarter second")
     # A flash: two picture changes a frame or two apart, i.e. a stray frame from the next or previous shot.
     err = _ffmpeg_stderr(["-i", video, "-vf", "select='gt(scene,0.2)',showinfo", "-an", "-f", "null", "-"])
     changes = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", err)]

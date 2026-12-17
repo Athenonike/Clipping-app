@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--finalists", type=int, default=5)
     r.add_argument("--budget", type=float, default=25.0, help="stop when Claude spend reaches this many USD")
     r.add_argument("--seed", help="JSON list of concepts to use as generation 0 instead of inventing")
+    r.add_argument(
+        "--feedback", help="text file: the creator's reactions to earlier edits, passed to the director"
+    )
     o = sub.add_parser("render")
     o.add_argument("concept")
     o.add_argument("map")
@@ -87,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         survivors=a.survivors,
         wild=a.wild,
         seed=seed,
+        feedback=_read(a.feedback) if a.feedback else "",
         log=lambda s: print(s, flush=True),
     )
     picks = finalize(claude, run, a.finalists)

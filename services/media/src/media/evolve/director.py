@@ -69,6 +69,8 @@ but free to follow):
 - A concrete payoff (the finished look, a verdict, a twist line) lands in the final quarter, with at most a
   few seconds after it. Product mentions and any ask come after the payoff, never as the payoff.
 - Cut breaths and filler; alternate 1.0 / 1.15 punch-ins to hide jump cuts. Don't chase a cut count.
+- Let the ending land: the last clip is a whole closing line over the finished look. Never end the instant a
+  word ends; a short hold and fade are added automatically, so don't fake one with a card.
 - Numbered steps on screen when it is a list ("1. sea salt spray"), strongest item last.
 
 Edit language rules (your output is rendered automatically, exactly as written):
@@ -123,13 +125,26 @@ def source_brief(src: SourceMap) -> str:
 
 class Director:
     def __init__(
-        self, claude: Claude, src: SourceMap, model: str = DIRECTOR_MODEL, effort: str = "high"
+        self,
+        claude: Claude,
+        src: SourceMap,
+        model: str = DIRECTOR_MODEL,
+        effort: str = "high",
+        feedback: str = "",
     ) -> None:
         self.claude, self.src, self.model, self.effort = claude, src, model, effort
         self._tmp = tempfile.mkdtemp(prefix="director-")
         self._frames = contact_frames(src, self._tmp)
         self._frames[-1] = {**self._frames[-1], "cache_control": {"type": "ephemeral"}}
         self._system = [{"type": "text", "text": SYSTEM}, {"type": "text", "text": source_brief(src)}]
+        if feedback:
+            # Real reactions from the creator outrank the simulated panel: build on what they liked.
+            self._system.append(
+                {
+                    "type": "text",
+                    "text": f"The creator's own feedback on earlier edits (follow it):\n{feedback}",
+                }
+            )
 
     def _ask(self, stage: str, instruction: str) -> list[Concept]:
         content = [

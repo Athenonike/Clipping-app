@@ -242,6 +242,28 @@ def _whole_sentences(seg: Clip, src: SourceMap, first: bool, last: bool) -> None
             seg.src_out = b
 
 
+END_TAIL = 0.7  # breathing room after the last word, so the video doesn't stop on the word
+
+
+def _land_the_ending(timeline: list[Segment], src: SourceMap) -> None:
+    """Give the last clip a beat after its final word: the pause that follows in the source, then a hold.
+
+    Ending the instant the last word ends reads as the video cutting out early.
+    """
+    if not timeline or not isinstance(timeline[-1], Clip):
+        return
+    last = timeline[-1] = timeline[-1].model_copy()
+    words_after = [w.start for w in src.words if w.start >= last.src_out - 0.05]
+    starts_after = [a for a, _ in src.sentences if a >= last.src_out - 0.05]
+    limit = min([src.duration, *words_after[:1], *starts_after[:1]]) - 0.05
+    cuts = [s.start for s in src.shots[1:] if s.start > last.src_out]
+    if cuts:
+        limit = min(limit, cuts[0] - SHOT_EDGE)
+    extra = _clamp(limit - last.src_out, 0.0, END_TAIL * last.speed)
+    last.src_out += extra
+    last.freeze_end = max(last.freeze_end, _clamp(END_TAIL - extra / last.speed, 0.0, MAX_FREEZE))
+
+
 SHOT_EDGE = 0.17  # transition frames the source's own editor left around its cuts
 
 
@@ -355,6 +377,16 @@ def repair(c: Concept, src: SourceMap) -> Concept:
         fixed.source_audio = "keep"
         fixed.voiceover = [v for v in vos if _over_card(v.start, kept)]
     fixed.sfx = [x.model_copy(update={"at": remap(x.at)}) for x in c.sfx if remap(x.at) is not None]
+    # The tail is added last: it only appends time, so nothing already placed moves. Text that ran to the
+    # end stays up through the hold.
+    old_total = total_duration(fixed)
+    _land_the_ending(fixed.timeline, src)
+    new_total = total_duration(fixed)
+    if new_total > old_total:
+        fixed.overlays = [
+            o.model_copy(update={"end": new_total}) if o.end >= old_total - 0.05 else o
+            for o in fixed.overlays
+        ]
     return fixed
 
 
