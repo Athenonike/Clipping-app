@@ -159,6 +159,15 @@
         "post_id": { "type": "string", "format": "uuid" }
       }
     },
+    "ComputeBaselinePayload": {
+      "description": "Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["social_account_id"],
+      "properties": {
+        "social_account_id": { "type": "string", "format": "uuid" }
+      }
+    },
     "ComputeVettingPayload": {
       "description": "Workstream 5. Score a connected social account and assign a tier.",
       "type": "object",

@@ -176,6 +176,15 @@ export interface ComputeOutcomePayload {
   post_id: string;
 }
 /**
+ * Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "ComputeBaselinePayload".
+ */
+export interface ComputeBaselinePayload {
+  social_account_id: string;
+}
+/**
  * Workstream 5. Score a connected social account and assign a tier.
  *
  * This interface was referenced by `ClippingContracts`'s JSON-Schema

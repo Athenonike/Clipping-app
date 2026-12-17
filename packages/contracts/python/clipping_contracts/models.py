@@ -249,6 +249,17 @@ class ComputeOutcomePayload(BaseModel):
     post_id: UUID
 
 
+class ComputeBaselinePayload(BaseModel):
+    """
+    Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    social_account_id: UUID
+
+
 class ComputeVettingPayload(BaseModel):
     """
     Workstream 5. Score a connected social account and assign a tier.
