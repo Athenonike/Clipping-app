@@ -60,6 +60,32 @@ Tests use three generated sample videos (`tests/fixtures/videos.py`: a landscape
 a silent vertical screen recording, a square 60 fps podcast) with their scripted transcripts standing in for
 Whisper, and the offline `hash` embedder, so CI needs no model downloads.
 
+## Render step: finished videos (workstream 3)
+
+`render.brief` turns one brief into a finished 1080x1920 MP4 from the source video's normalized master, stored
+at `orgs/{org}/renders/{brief_id}/video.mp4` (+ `cover.jpg`) with a `renders` row (migration
+`20261217080000_renders.sql`). `generate.briefs` queues one per brief (`RENDER_ON_GENERATE=1`, default).
+Code: `src/media/render` (`plan.py` decides what is shown when, `ass.py` writes the text layer, `encode.py` runs
+ffmpeg, `looks.py` holds the six visual looks, `job.py` is the database side).
+
+- Burned in: hook line at the open, the brief's on-screen text as a title, captions from the word-timed
+  transcript with the spoken word highlighted, the CTA when it has no per-creator placeholder.
+- Openings rendered from footage: `result_first` (payoff teaser, then the clip), `text_card` (hook card over
+  the dimmed opening), `motion_hook` (punch-in zoom). Other openings, and every format but `clip_edit`, need
+  the creator: the render is the clip layer and `creator_todo` says what to film. `ready_to_post` is true only
+  when nothing is left to film. Nothing a creator must film is faked.
+- Sources that already carry burned-in captions: set `source_videos.analysis.has_burned_captions = true` (or
+  `--no-captions` on the CLI) so captions are not doubled.
+- Text stays inside the area Reels, TikTok and Shorts leave clear (`plan.SAFE_*`). Briefs of one batch get
+  different looks by their place in the batch. Fonts come from fonts-inter, fonts-dejavu-core and
+  fonts-liberation (installed in the Dockerfile).
+
+```
+uv run media-render file VIDEO briefs.json --words words.json --out out/   # local, no DB or R2
+uv run media-render brief BRIEF_ID [--look editorial] [--force]            # run the job now
+uv run media-render batch GENERATION_BATCH_ID                              # queue a whole batch
+```
+
 ## Run
 
 ```bash

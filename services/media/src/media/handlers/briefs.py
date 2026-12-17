@@ -9,7 +9,9 @@ import logging
 
 from clipping_contracts.models import GenerateBriefsPayload
 
+from ..config import get_settings
 from ..generation import SourceError, generate_briefs
+from ..render.job import enqueue_for_briefs
 from . import JobContext, PermanentError, handler
 
 log = logging.getLogger("media.generation")
@@ -32,4 +34,11 @@ def generate(payload: GenerateBriefsPayload, ctx: JobContext) -> dict[str, objec
     # SourceNotReady and API errors propagate as ordinary exceptions, so the queue retries with backoff.
     if isinstance(res, str):
         return {"batch_id": res, "already_done": True}
-    return res.summary()
+    out = res.summary()
+    if get_settings().render_on_generate and res.brief_ids:
+        row = ctx.conn.execute(
+            "select org_id from public.briefs where id = %s", (res.brief_ids[0],)
+        ).fetchone()
+        if row is not None:
+            out["renders_queued"] = enqueue_for_briefs(ctx.conn, str(row[0]), res.brief_ids)
+    return out

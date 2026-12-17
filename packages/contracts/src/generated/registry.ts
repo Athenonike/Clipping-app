@@ -383,6 +383,30 @@ export const contractsSchema = {
         }
       }
     },
+    "RenderBriefPayload": {
+      "description": "Workstream 3. Render one brief into a finished vertical video from its source clip (hook text, burned-in captions, on-screen text, the opening where footage allows). Shots only a creator can film are listed on the render, never faked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brief_id"
+      ],
+      "properties": {
+        "brief_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "look": {
+          "description": "Force a visual look (media/render/looks.py) instead of the one assigned from the brief's place in its batch.",
+          "type": "string",
+          "minLength": 1
+        },
+        "force": {
+          "description": "Render again even when a current render exists.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "FingerprintSubmissionPayload": {
       "description": "Workstream 6. Perceptual video hash + audio fingerprint of a creator's uploaded cut, compared against the campaign.",
       "type": "object",
@@ -864,11 +888,17 @@ export const jobRegistry = {
     "result": null,
     "handler": "media",
     "workstream": "V2"
+  },
+  "render.brief": {
+    "payload": "RenderBriefPayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "3"
   }
 } as const;
 
 export type JobType = keyof typeof jobRegistry;
-export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","report.experiment","compute.vetting","corpus.collect","corpus.refresh","build.patterns"] as const;
+export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","report.experiment","compute.vetting","corpus.collect","corpus.refresh","build.patterns","render.brief"] as const;
 
 export interface JobPayloads {
   "system.ping": T.SystemPingPayload;
@@ -885,6 +915,7 @@ export interface JobPayloads {
   "corpus.collect": T.CorpusCollectPayload;
   "corpus.refresh": T.CorpusRefreshPayload;
   "build.patterns": T.BuildPatternsPayload;
+  "render.brief": T.RenderBriefPayload;
 }
 
 export interface JobResults {
@@ -902,6 +933,7 @@ export interface JobResults {
   "corpus.collect": Record<string, unknown> | null;
   "corpus.refresh": Record<string, unknown> | null;
   "build.patterns": Record<string, unknown> | null;
+  "render.brief": Record<string, unknown> | null;
 }
 
 export const PlatformValues = ["instagram","tiktok","youtube"] as const;
