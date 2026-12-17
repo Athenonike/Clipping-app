@@ -74,7 +74,8 @@ Tokens are read from `social_accounts.*_token_enc` (AES-GCM, `TOKEN_ENCRYPTION_K
 stores them must encrypt with `aad = ""`). An expired token is refreshed once; a failed refresh sets `revoked_at`, fails
 the job and stops polling that account until the creator reconnects.
 
-Without developer apps or creator tokens, set `OUTCOMES_FAKE_PLATFORMS=1`: every platform call returns deterministic
+Accounts the creator portal connects in mock mode (`platform_account_id` starting `mock_`) always get fake data, even
+with real APIs on. Without developer apps or creator tokens, set `OUTCOMES_FAKE_PLATFORMS=1`: every platform call returns deterministic
 fake numbers, so seed a published post, run `media-outcomes sweep` and `media-worker --once`, and read the label from
 `post_outcome_labels`.
 

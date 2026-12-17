@@ -21,6 +21,7 @@ from ..handlers import PermanentError
 from .platforms import AuthExpired, AuthRevoked, Credentials, PlatformClient
 
 T = TypeVar("T")
+MOCK_ACCOUNT_PREFIX = "mock_"
 REFRESH_EARLY = timedelta(minutes=5)
 
 # Tokens are encrypted with no associated data (aad=""), the default on both sides
@@ -38,6 +39,11 @@ class Account:
     token_expires_at: datetime | None
     revoked_at: datetime | None
     has_token: bool
+
+    @property
+    def is_mock(self) -> bool:
+        """Connected by the creator portal's mock OAuth (no real platform account behind it)."""
+        return self.platform_account_id.startswith(MOCK_ACCOUNT_PREFIX)
 
 
 _COLUMNS = (
@@ -94,7 +100,7 @@ class CredentialStore:
         return creds, row[2]
 
     def credentials(self, account: Account) -> Credentials:
-        if self._settings.outcomes_fake_platforms:
+        if self._settings.outcomes_fake_platforms or account.is_mock:
             return Credentials("fake-access", "fake-refresh", account.platform_account_id)
         if account.revoked_at is not None:
             raise PermanentError(
@@ -141,7 +147,7 @@ class CredentialStore:
         try:
             creds = self.credentials(account)
             if (
-                not self._settings.outcomes_fake_platforms
+                not (self._settings.outcomes_fake_platforms or account.is_mock)
                 and account.token_expires_at is not None
                 and account.token_expires_at < self._now() + REFRESH_EARLY
             ):

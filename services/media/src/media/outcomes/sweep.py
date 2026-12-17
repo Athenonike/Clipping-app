@@ -42,7 +42,10 @@ class SweepResult:
 
 
 def _account_ok(fake: bool) -> str:
-    return "true" if fake else "sa.access_token_enc is not null and sa.revoked_at is null"
+    if fake:
+        return "true"
+    # Mock-connected accounts (creator portal dev mode) are polled with fake data, token or not.
+    return "((sa.access_token_enc is not null and sa.revoked_at is null) or left(sa.platform_account_id, 5) = 'mock_')"
 
 
 def _not_recently_failed(key_sql: str) -> str:

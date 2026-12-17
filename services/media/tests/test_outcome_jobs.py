@@ -288,6 +288,27 @@ def test_72h_without_views_retries_instead_of_writing(env: Settings, monkeypatch
         assert status_counts(conn, s["post"])["pull.metrics:72h"] == "queued"
 
 
+def test_mock_accounts_get_fake_data_without_tokens(env: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_real_calls(platform: str, settings: Settings) -> FakeClient:
+        raise AssertionError("a mock account must not reach a real platform client")
+
+    monkeypatch.setattr(jobs, "clients", no_real_calls)
+    with psycopg.connect(env.database_url) as conn:
+        s = seed(conn, hours_ago=2)
+        conn.execute(
+            "update social_accounts set platform_account_id = %s, access_token_enc = null where id = %s",
+            (f"mock_{uuid.uuid4().hex[:8]}", s["account"]),
+        )
+        conn.commit()
+        conn.execute(
+            "select enqueue_job('pull.metrics', %s::jsonb)",
+            (json.dumps({"post_id": str(s["post"]), "horizon": "1h"}),),
+        )
+        conn.commit()
+        drain(conn, env, "pytest", ["pull.metrics"])
+        assert status_counts(conn, s["post"]) == {"pull.metrics:1h": "succeeded"}
+
+
 def test_fake_views_grow_with_age() -> None:
     assert fake_views_at("x", 1) < fake_views_at("x", 24) < fake_views_at("x", 72)
 

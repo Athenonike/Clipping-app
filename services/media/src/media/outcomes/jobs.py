@@ -25,12 +25,20 @@ from . import baselines
 from .accounts import Account, CredentialStore, load_account
 from .labels import LABEL_HORIZON, LABEL_VERSION, label
 from .platforms import PlatformClient, PlatformError, PostNotFound, client_for
+from .platforms.fake import FakeClient
 
 HORIZON_HOURS = {"1h": 1, "6h": 6, "24h": 24, "72h": 72, "7d": 168}
 
 # Swappable in tests.
 clients: Callable[[str, Settings], PlatformClient] = client_for
 clock: Callable[[], datetime] = lambda: datetime.now(UTC)  # noqa: E731
+
+
+def _client(account: Account, settings: Settings) -> PlatformClient:
+    # Accounts the creator portal connects in mock mode get fake data even when real APIs are on.
+    if account.is_mock:
+        return FakeClient(account.platform)
+    return clients(account.platform, settings)
 
 
 def _post(ctx: JobContext, post_id: UUID) -> dict[str, Any]:
@@ -80,7 +88,7 @@ def pull_metrics(payload: PullMetricsPayload, ctx: JobContext) -> dict[str, Any]
         return {"snapshot_id": str(exists[0]), "skipped": "already captured"}
 
     account = _account(ctx, post)
-    client = clients(post["platform"], settings)
+    client = _client(account, settings)
     store = CredentialStore(settings, clock)
 
     platform_post_id = post["platform_post_id"]
@@ -151,7 +159,7 @@ def compute_baseline(payload: ComputeBaselinePayload, ctx: JobContext) -> dict[s
     account = load_account(ctx.conn, payload.social_account_id)
     if account is None:
         raise PermanentError(f"social account {payload.social_account_id} not found")
-    client = clients(account.platform, settings)
+    client = _client(account, settings)
     row_id = baselines.compute_daily(ctx.conn, account, client, CredentialStore(settings, clock), clock())
     return {"baseline_id": str(row_id)}
 
@@ -190,7 +198,7 @@ def compute_outcome(payload: ComputeOutcomePayload, ctx: JobContext) -> dict[str
     now = clock()
     daily = baselines.latest_daily(ctx.conn, account.id, now)
     if daily is None:
-        client = clients(account.platform, settings)
+        client = _client(account, settings)
         baselines.compute_daily(ctx.conn, account, client, CredentialStore(settings, clock), now)
         daily = baselines.latest_daily(ctx.conn, account.id, now)
         assert daily is not None
