@@ -97,6 +97,22 @@ units in total, gave 21,250 Shorts from 510 channels, 14,397 of them labelled (5
 are where the volume comes from (about 40 Shorts per unit spent), so small runs go a long way. Still taken from
 the docs and untested: Instagram `view_count` on Business Discovery and the exact quota error text.
 
+Re-labelled with Claude on Dec 17, 2026 (`claude-haiku-5-5`, 21,210 Shorts, about 13 minutes at 24 parallel
+calls, about $3.20, no call fell back to the rules). Hook labels come from titles and captions only, and Haiku
+puts 53% of them in `curiosity`. Compared with the keyword-rule build:
+
+| Scope | Rules: patterns, held-out lift | Claude labels: patterns, held-out lift |
+| --- | --- | --- |
+| all niches | 0 | 2 boost (`hook_type=list` 1.30x over 242 accounts, `structure=list` 1.22x); 1.13x, replication 1.0 |
+| ai_tools | 0 | 0 (2 tested, none held) |
+| consumer_apps | 1 boost; 1.07x | 2 boost (list hook, over 60 s); 0.99x |
+| finance | 2 boost; 1.12x | 1 boost (number in hook); 1.10x |
+| fitness | 1 boost | 1 boost (names a concrete result, 1.97x) + 1 avoid (`payoff=none`, 0.65x) |
+| productivity | 0 | 0 |
+
+So better labels gave the first pattern that holds across niches (list hooks), but the per-niche patterns did
+not get stronger. The bigger limit is that public examples are metadata only (no frames, no spoken first line).
+
 Setting the key: `YOUTUBE_API_KEY` in the media service's environment (wherever `media-worker` and
 `media-corpus sweep` run), never in the web app or Vercel's public variables. In Google Cloud, restrict the key
 to the YouTube Data API v3. Locally, put it in the repo-root `.env` (git-ignored).

@@ -58,5 +58,6 @@ reading the markdown can, and the model-vs-random test (V5) is what proves it.
 
 - Remotion starter cuts (optional in the build plan).
 - The judge does not see the opening yet (the `VariantSpec` contract has no field for it).
-- Per-moment cost with a real key is unmeasured; the fake client's token estimate is about $0.14 for six
-  moments on Opus.
+- Measured with a real key on Dec 17, 2026 (scripted 2-minute finance-app video, 5 moments): 300 candidates,
+  40 briefs, all checklist items ok, no writer fallbacks, 49 s, $0.72 for writer (Opus 5.5) and judge
+  (Sonnet 5.5) together. Hook quality was only read by eye, not tested.
