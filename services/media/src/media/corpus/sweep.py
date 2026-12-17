@@ -3,6 +3,7 @@ per-day (or per-week) key and is enqueued once per period.
 
     corpus.collect youtube     daily   (when YOUTUBE_API_KEY is set, or CORPUS_FAKE_APIS=1)
     corpus.collect instagram   daily   (when INSTAGRAM_USER_ID/TOKEN are set, or fake); hashtags once a week
+    corpus.collect instagram via apify   weekly   (CORPUS_IG_SCRAPER_ENABLED=1 and APIFY_TOKEN set)
     corpus.refresh             daily
     build.patterns             weekly  (ISO week)
 """
@@ -42,6 +43,17 @@ def sweep(conn: Connection[Any], s: CorpusSettings, now: datetime | None = None)
         conn, "corpus.collect", {"platform": "instagram"}, f"corpus.collect:instagram:{day}"
     ):
         done.append("corpus.collect instagram")
+    if (
+        s.corpus_ig_scraper_enabled
+        and (s.apify_token or s.corpus_fake_apis)
+        and _enqueue_once(
+            conn,
+            "corpus.collect",
+            {"platform": "instagram", "via": "apify"},
+            f"corpus.collect:instagram:apify:{year}-W{week:02d}",
+        )
+    ):
+        done.append("corpus.collect instagram via apify")
     if _enqueue_once(conn, "corpus.refresh", {}, f"corpus.refresh:{day}"):
         done.append("corpus.refresh")
     if _enqueue_once(conn, "build.patterns", {}, f"build.patterns:{year}-W{week:02d}"):

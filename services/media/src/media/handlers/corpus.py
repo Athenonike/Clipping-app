@@ -12,6 +12,7 @@ from .. import corpus
 from ..config import get_settings
 from ..corpus.build import build_patterns
 from ..corpus.collect import collect_instagram, collect_youtube
+from ..corpus.collect_apify import collect_instagram_scraper
 from ..corpus.niches import NICHES, get_niche
 from ..corpus.patterns import MiningParams
 from ..corpus.refresh import refresh
@@ -30,6 +31,9 @@ def _ledger_conn() -> psycopg.Connection[Any]:
 def collect(payload: CorpusCollectPayload, ctx: JobContext) -> dict[str, Any]:
     s = corpus.get_corpus_settings()
     platform = str(getattr(payload.platform, "value", payload.platform))
+    via = str(getattr(payload.via, "value", payload.via) or "official")
+    if via == "apify" and platform != "instagram":
+        raise PermanentError("via=apify is only for instagram")
     try:
         niches = [get_niche(payload.niche)] if payload.niche else list(NICHES.values())
     except KeyError as exc:
@@ -37,7 +41,11 @@ def collect(payload: CorpusCollectPayload, ctx: JobContext) -> dict[str, Any]:
     with _ledger_conn() as lc:
         led = corpus.ledger(lc, s, payload.max_units)
         try:
-            if platform == "youtube":
+            if via == "apify":
+                res = collect_instagram_scraper(
+                    ctx.conn, corpus.scraper_client(s, led), s, niches, heartbeat=ctx.heartbeat
+                )
+            elif platform == "youtube":
                 res = collect_youtube(ctx.conn, corpus.youtube_client(s, led), s, niches, ctx.heartbeat)
             else:
                 res = collect_instagram(
@@ -45,8 +53,8 @@ def collect(payload: CorpusCollectPayload, ctx: JobContext) -> dict[str, Any]:
                 )
         except corpus.NotConfigured as exc:
             raise PermanentError(str(exc)) from exc
-    log.info("corpus.collect %s: %s", platform, res.as_dict())
-    return {"platform": platform, "units": led.spent, **res.as_dict()}
+    log.info("corpus.collect %s via %s: %s", platform, via, res.as_dict())
+    return {"platform": platform, "via": via, "units": led.spent, **res.as_dict()}
 
 
 @handler("corpus.refresh")

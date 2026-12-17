@@ -200,9 +200,18 @@ class Platform1(str, Enum):
     INSTAGRAM = "instagram"
 
 
+class Via(str, Enum):
+    """
+    official = YouTube Data API / Instagram Graph API; apify = Apify Instagram Scraper (instagram only, needs CORPUS_IG_SCRAPER_ENABLED=1).
+    """
+
+    OFFICIAL = "official"
+    APIFY = "apify"
+
+
 class CorpusCollectPayload(BaseModel):
     """
-    Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.
+    Virality brief V2. Find public Shorts/Reels for the pattern library, with same-account baselines: through official APIs, or for Instagram optionally through the Apify scraper.
     """
 
     model_config = ConfigDict(
@@ -215,8 +224,12 @@ class CorpusCollectPayload(BaseModel):
     )
     max_units: int | None = Field(
         None,
-        description="Cap on quota this run may spend (YouTube units, Instagram calls).",
+        description="Cap on quota this run may spend (YouTube units, Instagram calls, Apify results).",
         ge=1,
+    )
+    via: Via | None = Field(
+        "official",
+        description="official = YouTube Data API / Instagram Graph API; apify = Apify Instagram Scraper (instagram only, needs CORPUS_IG_SCRAPER_ENABLED=1).",
     )
 
 

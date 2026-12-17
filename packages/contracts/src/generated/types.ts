@@ -132,7 +132,7 @@ export interface ExtractFeaturesPayload {
   subject_id: string;
 }
 /**
- * Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.
+ * Virality brief V2. Find public Shorts/Reels for the pattern library, with same-account baselines: through official APIs, or for Instagram optionally through the Apify scraper.
  *
  * This interface was referenced by `ClippingContracts`'s JSON-Schema
  * via the `definition` "CorpusCollectPayload".
@@ -144,9 +144,13 @@ export interface CorpusCollectPayload {
    */
   niche?: string;
   /**
-   * Cap on quota this run may spend (YouTube units, Instagram calls).
+   * Cap on quota this run may spend (YouTube units, Instagram calls, Apify results).
    */
   max_units?: number;
+  /**
+   * official = YouTube Data API / Instagram Graph API; apify = Apify Instagram Scraper (instagram only, needs CORPUS_IG_SCRAPER_ENABLED=1).
+   */
+  via?: "official" | "apify";
 }
 /**
  * Virality brief V2. Refresh raw API fields of public videos before they expire; purge what cannot be refreshed.

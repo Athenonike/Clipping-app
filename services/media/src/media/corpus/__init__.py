@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from psycopg import Connection
 
+from .apify import ApifyInstagramClient
 from .config import CorpusSettings, get_corpus_settings
 from .instagram import InstagramClient
 from .patterns import facets, items_of, match
@@ -60,6 +61,25 @@ def instagram_client(s: CorpusSettings, led: Ledger) -> InstagramClient:
     )
 
 
+def scraper_client(s: CorpusSettings, led: Ledger, http: httpx.Client | None = None) -> ApifyInstagramClient:
+    """Apify Instagram Scraper client. Built only from the CORPUS_APIFY_* / APIFY_TOKEN settings: the Meta
+    app's INSTAGRAM_* credentials are never passed to it."""
+    if not s.corpus_ig_scraper_enabled:
+        raise NotConfigured("the Instagram scraper is switched off (CORPUS_IG_SCRAPER_ENABLED=0)")
+    if s.corpus_fake_apis:
+        return ApifyInstagramClient("fake", led, s.corpus_apify_actor, http=http or _http(s))
+    if s.apify_token is None:
+        raise NotConfigured("APIFY_TOKEN is not set")
+    return ApifyInstagramClient(
+        s.apify_token.get_secret_value(),
+        led,
+        s.corpus_apify_actor,
+        s.corpus_apify_max_usd_per_run,
+        s.corpus_apify_monthly_results,
+        http,
+    )
+
+
 __all__ = [
     "CorpusSettings",
     "NotConfigured",
@@ -70,6 +90,7 @@ __all__ = [
     "items_of",
     "ledger",
     "match",
+    "scraper_client",
     "traits_from_text",
     "youtube_client",
 ]

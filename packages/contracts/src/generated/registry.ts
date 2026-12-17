@@ -290,7 +290,7 @@ export const contractsSchema = {
       }
     },
     "CorpusCollectPayload": {
-      "description": "Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.",
+      "description": "Virality brief V2. Find public Shorts/Reels for the pattern library, with same-account baselines: through official APIs, or for Instagram optionally through the Apify scraper.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -309,9 +309,18 @@ export const contractsSchema = {
           "type": "string"
         },
         "max_units": {
-          "description": "Cap on quota this run may spend (YouTube units, Instagram calls).",
+          "description": "Cap on quota this run may spend (YouTube units, Instagram calls, Apify results).",
           "type": "integer",
           "minimum": 1
+        },
+        "via": {
+          "description": "official = YouTube Data API / Instagram Graph API; apify = Apify Instagram Scraper (instagram only, needs CORPUS_IG_SCRAPER_ENABLED=1).",
+          "type": "string",
+          "enum": [
+            "official",
+            "apify"
+          ],
+          "default": "official"
         }
       }
     },

@@ -10,6 +10,37 @@ corpus.refresh (daily) ─▶ re-read raw fields before 30 days, purge what can'
 build.patterns (weekly) ─▶ patterns + public_video_patterns + pattern_builds (held-out check)
 ```
 
+## Instagram through the Apify scraper (optional, off by default)
+
+`collect_apify.py` adds a second route to Instagram: Apify's Instagram Scraper actor (`apify.py`), for when
+the Meta app (Business Discovery, Hashtag Search) is not available. This is a deliberate trade-off: it is a
+third-party scraper and Instagram's terms do not allow automated collection, so it is kept separate and
+switchable:
+
+- `CORPUS_IG_SCRAPER_ENABLED=1` and `APIFY_TOKEN` turn it on; `0` turns it off (the sweep stops scheduling it
+  and the job refuses to run). It never reads the Meta app's `INSTAGRAM_*` credentials, never logs in to
+  Instagram, and skips private profiles.
+- Weekly job `corpus.collect {"platform": "instagram", "via": "apify"}` (or
+  `media-corpus collect instagram --via apify --niche productivity --max-units 300`). Per niche: one hashtag
+  (least recently used) finds accounts; up to 3 new English-caption accounts get their last 48 Reels read with
+  follower counts; each Reel is labelled against the same account's median like every other source. Hashtag
+  posts themselves are not stored (biased to hits, often no view count).
+- Cost is per result ($0.0027 on Apify's free tier): each run is capped by Apify at
+  `CORPUS_APIFY_MAX_USD_PER_RUN`, and all runs together at `CORPUS_APIFY_MONTHLY_RESULTS` a month (ledger ops
+  `apify:*`, separate from Meta's hashtag budget). Defaults: one weekly run of 5 niches is about 890 results,
+  about $2.40; the 4,000-result monthly cap (about $11) covers four.
+- Apify's free plan allows 16 GB of concurrent actor memory (4 GB per run), so runs go one after another.
+- Sponsored and boosted posts inflate views (one `#GooglePartner` Reel in the first pull was 8,000x its
+  account's median). `stats.paid_partnership` is stored; consider leaving those out of labels.
+- Rows: source `apify_ig_profile`, `platform_video_id` = shortcode, account `igpk:<owner id>`. They are not
+  refreshed (that would cost credits); raw fields are purged after `CORPUS_APIFY_RAW_TTL_DAYS` (180).
+- With `CORPUS_APIFY_ANALYZE_VIDEO=1` the row keeps the Reel's signed CDN link until `extract.features` runs:
+  the job downloads the file to a temp dir (only `*.cdninstagram.com` / `*.fbcdn.net`, 150 MB max), runs the
+  full V1 extractor on the video (hook frames, transcript, pacing, audio), deletes it and drops the link. A
+  dead link falls back to caption and stats only.
+- `media-corpus import-apify --niche X reels.json --profiles details.json` stores actor output fetched some
+  other way (Apify console, a saved dataset) through the same parsing and labels.
+
 ## Labels
 
 For every public post with at least 5 other eligible posts from the same account (7 to 180 days old):
