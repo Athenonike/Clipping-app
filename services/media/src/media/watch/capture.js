@@ -38,7 +38,7 @@
 
   async function captureOne(id, slot) {
     const f = document.createElement('iframe');
-    f.style.cssText = `position:fixed;top:0;left:${slot * 430}px;width:420px;height:760px;z-index:99999;background:#000`;
+    f.style.cssText = `position:fixed;top:0;left:${slot * 200}px;width:420px;height:760px;z-index:99999;background:#000`;
     f.src = `/shorts/${id}`;
     document.body.appendChild(f);
     const out = { id, ok: false, captured_at: new Date().toISOString() };
@@ -118,18 +118,36 @@
     return out;
   }
 
-  function download(name, obj) {
+  function download(name, blob) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(blob);
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
+
+  // Browsers only allow a page to start downloads close to a user (or automation) action, so finished
+  // batches wait in memory until __watchSave() is called from the driving tool, then __watchForget(names)
+  // once the files are confirmed on disk.
+  window.__batches = window.__batches || {};
+  window.__watchSave = () => {
+    const names = Object.keys(window.__batches).filter((n) => !window.__batches[n].saved);
+    for (const n of names) { download(n, window.__batches[n].blob); window.__batches[n].saved = true; }
+    return names;
+  };
+  window.__watchResave = (names) => { for (const n of names) if (window.__batches[n]) download(n, window.__batches[n].blob); return names.length; };
+  window.__watchForget = (names) => { for (const n of names) delete window.__batches[n]; return Object.keys(window.__batches).length; };
 
   window.__watch = { done: [], failed: [], running: false, log: [] };
   window.__watchRun = async function (ids, { batch = 10, workers = 2, prefix = 'watch' } = {}) {
     const st = window.__watch; if (st.running) return 'already running';
-    st.running = true; st.total = ids.length; st.started = Date.now();
+    st.running = true; st.stop = false; st.total = ids.length; st.started = Date.now();
     const queue = ids.slice(); let pending = []; let n = 0;
-    const flush = () => { if (!pending.length) return; n++; download(`${prefix}-${String(n).padStart(3, '0')}-${Date.now()}.json`, { v: 1, videos: pending }); pending = []; };
+    const flush = () => {
+      if (!pending.length) return;
+      n++;
+      const name = `${prefix}-${String(n).padStart(3, '0')}-${Date.now()}.json`;
+      window.__batches[name] = { blob: new Blob([JSON.stringify({ v: 1, videos: pending })], { type: 'application/json' }), saved: false };
+      pending = [];
+    };
     await Promise.all(Array.from({ length: workers }, async (_, slot) => {
       while (queue.length && !st.stop) {
         const id = queue.shift();
@@ -140,6 +158,6 @@
     }));
     flush(); st.running = false; st.finished = Date.now(); return 'finished';
   };
-  window.__watchStatus = () => { const s = window.__watch; return { running: s.running, total: s.total, done: s.done.length, failed: s.failed.length, mins: s.started ? +((Date.now() - s.started) / 60000).toFixed(1) : 0, log: s.log.slice(-5) }; };
+  window.__watchStatus = () => { const s = window.__watch; return { running: s.running, total: s.total, done: s.done.length, failed: s.failed.length, mins: s.started ? +((Date.now() - s.started) / 60000).toFixed(1) : 0, log: s.log.slice(-5), unsaved: Object.keys(window.__batches).filter((n) => !window.__batches[n].saved).length, held: Object.keys(window.__batches).length }; };
   return 'capture ready';
 })();

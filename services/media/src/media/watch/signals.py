@@ -59,6 +59,11 @@ def compute(cap: dict[str, Any]) -> dict[str, float | int | bool | None]:
     return out
 
 
+def cut_times(cap: dict[str, Any]) -> list[float]:
+    vis = np.array(cap.get("visual") or [[0.0, 0.0]], dtype=float)
+    return [round(float(t), 2) for t, d in vis if d >= CUT_DIFF]
+
+
 def _longest_shot(cuts: np.ndarray, dur: float) -> float | None:
     if not dur:
         return None

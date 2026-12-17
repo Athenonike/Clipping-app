@@ -74,6 +74,7 @@ def describe(v: Video) -> str:
     return (
         f"Title: {v.title}\nDuration: {v.duration:.1f}s\n"
         f"Measured: {json.dumps(sig)}\n"
+        f"Cut times (s): {signals.cut_times(v.capture)[:80]}\n"
         f"Auto-captions (speech, with start times): {signals.transcript_text(v.capture) or '(none)'}"
     )
 
@@ -90,10 +91,108 @@ SCORE_KEYS = [
     "novelty",
 ]
 
+_STR = {"type": "string"}
+_BOOL = {"type": "boolean"}
+_NUM = {"type": "number"}
+
+
+def _obj(props: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
+
+
+# Edit recipe: the editing decisions a video makes, in a form an "editor" model could later learn to output.
+EDIT_RECIPE_SCHEMA = _obj(
+    {
+        "shots": {
+            "type": "array",
+            "description": "Shots in order (use the cut times; merge tiny ones; at most 20).",
+            "items": _obj(
+                {
+                    "start_s": _NUM,
+                    "end_s": _NUM,
+                    "content": _STR,
+                    "framing": {
+                        "type": "string",
+                        "enum": [
+                            "extreme_close",
+                            "close",
+                            "medium",
+                            "wide",
+                            "screen",
+                            "graphic",
+                            "split_screen",
+                            "pip_overlay",
+                        ],
+                    },
+                    "camera": {
+                        "type": "string",
+                        "enum": ["static", "handheld", "pan_zoom", "tracking", "n/a"],
+                    },
+                    "on_screen_text": _STR,
+                    "text_position": {
+                        "type": "string",
+                        "enum": ["none", "top", "upper_third", "middle", "lower_third", "bottom"],
+                    },
+                    "beat": {
+                        "type": "string",
+                        "enum": ["hook", "setup", "build", "turn", "payoff", "cta", "filler"],
+                    },
+                }
+            ),
+        },
+        "text_style": _obj(
+            {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "title_card",
+                        "word_by_word_captions",
+                        "sentence_captions",
+                        "labels_annotations",
+                        "mixed",
+                    ],
+                },
+                "font_weight": {"type": "string", "enum": ["n/a", "regular", "bold", "heavy"]},
+                "case": {"type": "string", "enum": ["n/a", "sentence", "upper", "mixed"]},
+                "colors": _STR,
+                "background": {
+                    "type": "string",
+                    "enum": ["n/a", "none", "outline_or_shadow", "box", "highlight_word"],
+                },
+                "words_on_screen_at_once": {"type": "integer"},
+            }
+        ),
+        "sound": _obj(
+            {
+                "voice": {
+                    "type": "string",
+                    "enum": ["none", "on_camera", "voiceover", "ai_voice", "dialogue"],
+                },
+                "music": {
+                    "type": "string",
+                    "enum": ["none", "background_bed", "trending_song", "dramatic_score", "unknown"],
+                },
+                "sfx": _BOOL,
+                "sound_drives_edit": {
+                    "type": "boolean",
+                    "description": "Cuts land on beats or sound effects.",
+                },
+            }
+        ),
+        "seconds_to_premise": {
+            "type": "number",
+            "description": "When a new viewer knows what the video is about.",
+        },
+        "loop_ending": {"type": "boolean", "description": "Ending flows back into the start."},
+    }
+)
+
 NOTES_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
     "required": [
+        "edit_recipe",
         "hook_description",
         "first_frame_face",
         "first_frame_text",
@@ -111,6 +210,7 @@ NOTES_SCHEMA: dict[str, Any] = {
         "scores",
     ],
     "properties": {
+        "edit_recipe": EDIT_RECIPE_SCHEMA,
         "hook_description": {
             "type": "string",
             "description": "What a viewer sees and hears in the first 3 seconds.",
