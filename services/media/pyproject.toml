@@ -12,6 +12,10 @@ dependencies = [
   "pydantic-settings>=2.6",
   "boto3>=1.35",
   "cryptography>=43",
+  "numpy>=2.5.5",
+  "anthropic>=2.22.0",
+  "faster-whisper>=1.2.1",
+  "fastembed>=0.10.0",
 ]
 
 [project.scripts]
@@ -33,7 +37,7 @@ packages = ["src/media"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 
 [tool.ruff]
 line-length = 110
