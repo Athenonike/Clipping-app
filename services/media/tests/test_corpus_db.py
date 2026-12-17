@@ -59,8 +59,8 @@ def _clients(
 
 def _extract_all(conn: psycopg.Connection, db_url: str) -> None:
     features_handler.extractor_factory = lambda: Extractor(
-        FeatureSettings(features_text_embedder="none"),
-        Toolkit(text_embedder="none"),
+        FeatureSettings(embedding_model="none"),
+        Toolkit(),
         Analyzers(None, None, None, None, None, {}),
         RulesLabeler(),
     )
