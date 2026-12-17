@@ -269,3 +269,56 @@ def test_extract_features_job_unknown_subject_fails_permanently(db_url: str) -> 
 
 def test_fixture_is_a_real_file(video: str) -> None:
     assert Path(video).stat().st_size > 1000
+
+
+def test_scraped_public_reel_is_fetched_analysed_and_not_kept(
+    db_url: str, video: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Reel collected through the Apify scraper carries its CDN link: the job fetches the file into a temp
+    dir, analyses the video itself, then drops the link. A dead link falls back to metadata only, and links to
+    any other host are never fetched."""
+    fetched: list[str] = []
+
+    def fetch(url: str, path: str) -> None:
+        fetched.append(url)
+        if "dead" in url:
+            raise OSError("gone")
+        shutil.copy(video, path)
+
+    monkeypatch.setattr(features_handler, "_extractor", _extractor())
+    monkeypatch.setattr(features_handler, "fetch_url", fetch)
+    settings = Settings(database_url=db_url)
+    urls = {
+        "ok": "https://scontent-lax3-1.cdninstagram.com/o1/v/t16/f2/m86/clip.mp4?sig=1",
+        "dead": "https://scontent.cdninstagram.com/dead.mp4",
+        "evil": "https://example.com/clip.mp4",
+    }
+    with psycopg.connect(db_url) as conn:
+        ids = {}
+        for k, u in urls.items():
+            row = conn.execute(
+                "insert into public_videos (platform, platform_video_id, caption, stats, source)"
+                " values ('instagram', %s, 'POV: you finally plan your week', %s, 'apify_ig_profile')"
+                " returning id",
+                (f"T{uuid.uuid4().hex[:8]}", json.dumps({"views": 10, "video_url": u})),
+            ).fetchone()
+            assert row
+            ids[k] = row[0]
+            conn.execute(
+                "select public.enqueue_job('extract.features', %s::jsonb)",
+                (json.dumps({"subject_type": "public_video", "subject_id": str(row[0])}),),
+            )
+        conn.commit()
+        drain(conn, settings, "pytest", ["extract.features"])
+        assert sorted(fetched) == sorted([urls["ok"], urls["dead"]])
+        for k, pid in ids.items():
+            has_video, dur, stats = conn.execute(
+                "select (vf.signals->'provenance'->>'subject_has_video')::boolean,"
+                " (vf.signals->'visual'->>'duration_s')::float, pv.stats from video_features vf"
+                " join public_videos pv on pv.id = vf.subject_id where vf.subject_id = %s",
+                (pid,),
+            ).fetchone()  # type: ignore[misc]
+            assert has_video is (k == "ok")
+            if k == "ok":
+                assert dur == pytest.approx(6.0, abs=0.1)
+            assert ("video_url" in stats) is (k == "evil")  # used links are dropped; the bad one was ignored

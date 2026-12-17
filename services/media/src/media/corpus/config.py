@@ -26,6 +26,27 @@ class CorpusSettings(BaseSettings):
     # Meta allows 30 unique hashtags per rolling 7 days per account.
     corpus_ig_hashtags_per_week: int = Field(default=30, ge=0, le=30)
 
+    # Apify Instagram Scraper (apify.py): third-party scraper of public Reels, separate from the Meta app.
+    # It never uses the INSTAGRAM_* credentials. Off unless switched on; APIFY_TOKEN from console.apify.com.
+    corpus_ig_scraper_enabled: bool = False
+    apify_token: SecretStr | None = None
+    corpus_apify_actor: str = "apify/instagram-scraper"
+    # Hard ceiling Apify enforces on each actor run, in USD ($0.0027 per result on the free tier).
+    corpus_apify_max_usd_per_run: float = Field(default=0.5, gt=0, le=20)
+    # Results (= billed items) per calendar month across all runs; 3,000 is about $8 at free-tier prices.
+    corpus_apify_monthly_results: int = Field(default=3000, ge=0)
+    corpus_apify_hashtag_reels: int = Field(default=30, ge=1, le=200)  # per hashtag, to discover accounts
+    corpus_apify_hashtags_per_niche: int = Field(default=2, ge=0, le=6)  # rotated least-recently-used
+    corpus_apify_accounts_per_niche: int = Field(default=6, ge=0, le=50)  # new accounts read per run
+    corpus_apify_reels_per_account: int = Field(default=24, ge=6, le=100)  # the account's baseline window
+    # Skip discovered accounts whose caption is mostly non-Latin script (hook traits are English rules).
+    corpus_apify_latin_only: bool = True
+    # Let extract.features download each new Reel from Instagram's CDN once and analyse the video itself
+    # (hook frames, transcript, pacing, audio). The file is deleted after extraction; nothing is stored.
+    corpus_apify_analyze_video: bool = True
+    # Scraped rows are not refreshed (that costs credits); captions, handles and stats are purged after this.
+    corpus_apify_raw_ttl_days: int = Field(default=180, ge=1, le=365)
+
     # How long raw API fields may be kept without a refresh (YouTube unaudited apps: 30 days).
     corpus_raw_ttl_days: int = Field(default=30, ge=1, le=30)
     # Refresh records this many days before they expire.

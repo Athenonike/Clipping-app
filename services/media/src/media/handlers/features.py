@@ -7,6 +7,7 @@ import os
 import tempfile
 from collections.abc import Callable
 
+import httpx
 from clipping_contracts.models import ExtractFeaturesPayload
 
 from .. import storage
@@ -20,6 +21,22 @@ _extractor: Extractor | None = None
 # Tests swap these.
 extractor_factory: Callable[[], Extractor] = Extractor.from_env
 download: Callable[[str, str], None] = lambda key, path: storage.download(key, path)  # noqa: E731
+MAX_PUBLIC_VIDEO_BYTES = 150 * 1024 * 1024
+
+
+def _fetch_public_video(url: str, path: str) -> None:
+    with httpx.stream("GET", url, timeout=httpx.Timeout(60.0, connect=10.0), follow_redirects=False) as r:
+        r.raise_for_status()
+        n = 0
+        with open(path, "wb") as f:
+            for chunk in r.iter_bytes(1 << 16):
+                n += len(chunk)
+                if n > MAX_PUBLIC_VIDEO_BYTES:
+                    raise ValueError("public video larger than the limit")
+                f.write(chunk)
+
+
+fetch_url: Callable[[str, str], None] = _fetch_public_video
 
 
 def _get_extractor() -> Extractor:
@@ -48,7 +65,21 @@ def extract_features(payload: ExtractFeaturesPayload, ctx: JobContext) -> dict[s
             download(loaded.r2_key, path)
             si.video_path = path
             ctx.heartbeat()
+        elif loaded.video_url:
+            path = os.path.join(tmp, "video.mp4")
+            try:
+                fetch_url(loaded.video_url, path)
+                si.video_path = path
+            except (httpx.HTTPError, ValueError, OSError) as exc:
+                # Expired or removed: fall back to caption and stats only.
+                log.warning("public video %s not fetched (%s); metadata only", subject_id, type(exc).__name__)
+            ctx.heartbeat()
         row = ext.run(si)
+    if loaded.video_url:
+        # Signed CDN link: used once, not kept.
+        ctx.conn.execute(
+            "update public.public_videos set stats = stats - 'video_url' where id = %s", (subject_id,)
+        )
     feature_id = save(ctx.conn, si, row)
     log.info(
         "features %s %s: hook=%s structure=%s embeddings=%d cost=$%.5f",

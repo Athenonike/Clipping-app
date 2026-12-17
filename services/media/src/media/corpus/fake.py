@@ -6,6 +6,7 @@ views, and list hooks do worse. A working pipeline must find those two and nothi
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import random
 from datetime import UTC, datetime, timedelta
@@ -88,6 +89,11 @@ class FakeWorld:
             return httpx.Response(200, json=self._youtube(path, q))
         if url.netloc == "graph.facebook.com":
             return httpx.Response(200, json=self._instagram(url.path, q))
+        if url.netloc == "api.apify.com":
+            if not request.headers.get("authorization", "").startswith("Bearer "):
+                return httpx.Response(401, json={"error": {"type": "token-not-provided"}})
+            items = self._apify(json.loads(request.content or b"{}"))
+            return httpx.Response(200, json=items[: int(q.get("maxItems", len(items)))])
         return httpx.Response(404, json={"error": "unknown host"})
 
     def _youtube(self, op: str, q: dict[str, str]) -> dict[str, Any]:
@@ -149,6 +155,61 @@ class FakeWorld:
             "media_type": "VIDEO",
             "permalink": f"https://www.instagram.com/reel/{mid}/",
             "timestamp": v["snippet"]["publishedAt"].replace("Z", "+0000"),
+        }
+
+    # Apify Instagram Scraper (apify/instagram-scraper) items. Hashtag pages surface 12 accounts per tag; each
+    # account's Reels follow the same planted effects as the YouTube world. Accounts whose name ends in "7"
+    # are private, those ending in "5" caption in Arabic script.
+    def _apify(self, inp: dict[str, Any]) -> list[dict[str, Any]]:
+        urls = inp.get("directUrls") or []
+        kind = inp.get("resultsType", "posts")
+        limit = int(inp.get("resultsLimit") or 20)
+        out: list[dict[str, Any]] = []
+        for u in urls:
+            parts = [p for p in urlparse(u).path.split("/") if p]
+            if parts[:2] == ["explore", "tags"]:
+                tag = parts[2]
+                r = _rng("tag", tag)
+                for _ in range(limit):
+                    user = f"ap_{tag[:6]}_{r.randrange(12)}"
+                    out.append(self._apify_reel(user, r.randrange(VIDEOS_PER_CHANNEL)))
+            elif kind == "details":
+                user = parts[0]
+                out.append(
+                    {
+                        "id": "pk" + hashlib.sha1(user.encode()).hexdigest()[:8],  # noqa: S324
+                        "username": user,
+                        "followersCount": _rng("f", user).randint(2_000, 400_000),
+                        "private": user.endswith("7"),
+                    }
+                )
+            else:
+                user = parts[0]
+                out.extend(self._apify_reel(user, k) for k in range(min(limit, VIDEOS_PER_CHANNEL)))
+        return out
+
+    def _apify_reel(self, user: str, k: int) -> dict[str, Any]:
+        v = _video(f"UCap{user}_{k}", self.now)
+        views = int(v["statistics"]["viewCount"])
+        cap = v["snippet"]["title"].replace(" #shorts", "")
+        if user.endswith("5"):
+            cap = "اسم التطبيق دراسة"
+        code = "C" + hashlib.sha1(f"{user}_{k}".encode()).hexdigest()[:10]  # noqa: S324
+        return {
+            "id": str(int(hashlib.sha1(code.encode()).hexdigest()[:15], 16)),  # noqa: S324
+            "shortCode": code,
+            "type": "Video",
+            "productType": "clips",
+            "url": f"https://www.instagram.com/reel/{code}/",
+            "caption": cap + "\n#tips #apps",
+            "timestamp": v["snippet"]["publishedAt"],
+            "videoPlayCount": views,
+            "likesCount": views // 20,
+            "commentsCount": 9,
+            "videoDuration": float(v["contentDetails"]["duration"][2:-1]),
+            "ownerUsername": user,
+            "ownerId": "pk" + hashlib.sha1(user.encode()).hexdigest()[:8],  # noqa: S324
+            "isPinned": False,
         }
 
     def client(self) -> httpx.Client:

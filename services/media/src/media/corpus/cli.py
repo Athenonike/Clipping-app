@@ -3,6 +3,9 @@
     media-corpus sweep [--loop 3600]           enqueue due jobs (collect/refresh daily, build weekly)
     media-corpus collect youtube [--niche ai_tools] [--max-units 500]
     media-corpus collect instagram [--account fitness:somecoach]
+    media-corpus collect instagram --via apify [--niche ai_tools] [--max-units 300]   (scraper, see apify.py)
+    media-corpus import-apify --niche productivity reels.json [--profiles details.json]
+        store Apify Instagram Scraper output fetched elsewhere (console, MCP connector, saved dataset)
     media-corpus refresh                        refresh raw fields due soon; purge what expired
     media-corpus build [--min-support 15]       mine patterns now (prints the held-out check)
     media-corpus stats                          corpus counts and the active patterns
@@ -29,6 +32,7 @@ from .. import corpus
 from ..config import get_settings
 from .build import build_patterns
 from .collect import collect_instagram, collect_youtube
+from .collect_apify import collect_instagram_scraper, import_items
 from .niches import NICHES, get_niche
 from .patterns import MiningParams
 from .refresh import refresh
@@ -70,7 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     co = sub.add_parser("collect")
     co.add_argument("platform", choices=["youtube", "instagram"])
     co.add_argument("--niche", choices=list(NICHES))
-    co.add_argument("--max-units", type=int)
+    co.add_argument("--max-units", type=int, help="YouTube units / Instagram calls / Apify results")
+    co.add_argument("--via", choices=["official", "apify"], default="official")
     co.add_argument("--account", action="append", default=[], help="niche:handle for Business Discovery")
     rf = sub.add_parser("refresh")
     rf.add_argument("--limit", type=int, default=5000)
@@ -78,6 +83,10 @@ def main(argv: list[str] | None = None) -> int:
     bd.add_argument("--min-support", type=int, default=15)
     bd.add_argument("--bootstrap", type=int, default=400)
     sub.add_parser("stats")
+    ia = sub.add_parser("import-apify")
+    ia.add_argument("--niche", required=True, choices=list(NICHES))
+    ia.add_argument("reels", help="JSON array of profile Reels items")
+    ia.add_argument("--profiles", help="JSON array of profile-details items (follower counts, private flag)")
     im = sub.add_parser("import-manual")
     im.add_argument("csv")
     a = ap.parse_args(argv)
@@ -94,13 +103,17 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "collect":
             led = corpus.ledger(lc, s, a.max_units)
             niches = [get_niche(a.niche)] if a.niche else None
-            if a.platform == "youtube":
+            extra: dict[str, list[str]] = {}
+            for x in a.account:
+                n, _, h = x.partition(":")
+                extra.setdefault(get_niche(n).key, []).append(h.lstrip("@"))
+            if a.via == "apify":
+                if a.platform != "instagram":
+                    ap.error("--via apify is only for instagram")
+                res = collect_instagram_scraper(conn, corpus.scraper_client(s, led), s, niches, extra)
+            elif a.platform == "youtube":
                 res = collect_youtube(conn, corpus.youtube_client(s, led), s, niches)
             else:
-                extra: dict[str, list[str]] = {}
-                for x in a.account:
-                    n, _, h = x.partition(":")
-                    extra.setdefault(get_niche(n).key, []).append(h.lstrip("@"))
                 res = collect_instagram(conn, corpus.instagram_client(s, led), s, niches, extra)
             conn.commit()
             _print({"units": led.spent, **res.as_dict()})
@@ -124,6 +137,16 @@ def main(argv: list[str] | None = None) -> int:
             _print(_stats(conn)["patterns"])
         elif a.cmd == "stats":
             _print(_stats(conn))
+        elif a.cmd == "import-apify":
+            with open(a.reels) as f:
+                reels = json.load(f)
+            profiles: list[Any] = []
+            if a.profiles:
+                with open(a.profiles) as f:
+                    profiles = json.load(f)
+            out_res = import_items(conn, s, a.niche, reels, profiles)
+            conn.commit()
+            _print(out_res.as_dict())
         elif a.cmd == "import-manual":
             n = 0
             with open(a.csv, newline="") as f:

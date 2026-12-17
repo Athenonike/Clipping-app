@@ -25,6 +25,25 @@ class SubjectNotFound(Exception):
 class LoadedSubject:
     input: SubjectInput
     r2_key: str | None  # where the video lives; None for metadata-only subjects
+    # Public Reels collected through the Apify scraper: the Instagram CDN file, fetched to a temp dir for one
+    # extraction and never stored. The signed URL expires within days; then the subject is metadata-only.
+    video_url: str | None = None
+
+
+# Only these hosts are fetched (the URL comes from scraped data, so never follow it anywhere else).
+VIDEO_URL_HOSTS = (".cdninstagram.com", ".fbcdn.net")
+
+
+def allowed_video_url(url: Any) -> str | None:
+    if not isinstance(url, str):
+        return None
+    from urllib.parse import urlparse
+
+    u = urlparse(url)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or not any(host.endswith(h) for h in VIDEO_URL_HOSTS):
+        return None
+    return url
 
 
 def _one(conn: Connection[Any], sql: str, params: tuple[Any, ...]) -> dict[str, Any] | None:
@@ -131,7 +150,8 @@ def load_subject(conn: Connection[Any], subject_type: str, subject_id: str) -> L
                 followers=int(followers) if followers is not None else None,
                 median_views_last20=float(median) if median is not None else None,
             ),
-            None,  # no file: public examples come from official APIs, which do not hand out video files
+            None,  # official APIs do not hand out video files
+            allowed_video_url(stats.get("video_url")),  # scraper rows (CORPUS_APIFY_ANALYZE_VIDEO)
         )
     raise SubjectNotFound(f"unsupported subject_type {subject_type}")
 

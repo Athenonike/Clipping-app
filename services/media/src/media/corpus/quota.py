@@ -63,6 +63,25 @@ class Ledger:
         )
         self.spent += units
 
+    # Apify scraper (apify.py): one ledger row per actor run, units = results returned (what Apify bills).
+    # Ops start with "apify:", so they never count as Meta hashtag searches.
+    def apify_results_this_month(self) -> int:
+        row = self.conn.execute(
+            "select coalesce(sum(units), 0) from public.corpus_api_calls where platform = 'instagram'"
+            " and op like 'apify:%%' and called_at >= date_trunc('month', now())"
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def apify_run_room(self) -> int | None:
+        return None if self.run_cap is None else self.run_cap - self.spent
+
+    def record_apify(self, op: str, key: str | None, results: int) -> None:
+        self.conn.execute(
+            "insert into public.corpus_api_calls (platform, op, key, units) values ('instagram', %s, %s, %s)",
+            (op, key, results),
+        )
+        self.spent += results
+
     def hashtags_this_week(self) -> set[str]:
         rows = self.conn.execute(
             "select distinct key from public.corpus_api_calls where platform = 'instagram'"
