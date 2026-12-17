@@ -39,6 +39,8 @@
   async function captureOne(id, slot) {
     const f = document.createElement('iframe');
     f.style.cssText = `position:fixed;top:0;left:${slot * 200}px;width:420px;height:760px;z-index:99999;background:#000`;
+    // Sandboxed without allow-top-navigation: the Shorts player must not navigate the driving page away.
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     f.src = `/shorts/${id}`;
     document.body.appendChild(f);
     const out = { id, ok: false, captured_at: new Date().toISOString() };
@@ -125,28 +127,44 @@
   }
 
   // Browsers only allow a page to start downloads close to a user (or automation) action, so finished
-  // batches wait in memory until __watchSave() is called from the driving tool, then __watchForget(names)
-  // once the files are confirmed on disk.
-  window.__batches = window.__batches || {};
-  window.__watchSave = () => {
-    const names = Object.keys(window.__batches).filter((n) => !window.__batches[n].saved);
-    for (const n of names) { download(n, window.__batches[n].blob); window.__batches[n].saved = true; }
+  // batches wait until __watchSave() is called from the driving tool, then __watchForget(names) once
+  // the files are confirmed on disk. Batches (and finished ids) are kept in IndexedDB so a page reload
+  // or crash loses nothing.
+  const idb = () => new Promise((res, rej) => {
+    const r = indexedDB.open('watch', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('batches'); r.result.createObjectStore('done'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (store, mode, fn) => {
+    const db = await idb();
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode); const out = fn(t.objectStore(store));
+      t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error);
+    });
+  };
+  window.__watchDB = { tx };
+  window.__watchSave = async () => {
+    const names = (await tx('batches', 'readonly', (s) => s.getAllKeys())) || [];
+    for (const n of names) { const text = await tx('batches', 'readonly', (s) => s.get(n)); download(n, new Blob([text], { type: 'application/json' })); }
     return names;
   };
-  window.__watchResave = (names) => { for (const n of names) if (window.__batches[n]) download(n, window.__batches[n].blob); return names.length; };
-  window.__watchForget = (names) => { for (const n of names) delete window.__batches[n]; return Object.keys(window.__batches).length; };
+  window.__watchForget = async (names) => { await tx('batches', 'readwrite', (s) => { for (const n of names) s.delete(n); }); return names.length; };
+  window.__watchDone = async () => (await tx('done', 'readonly', (s) => s.getAllKeys())) || [];
 
-  window.__watch = { done: [], failed: [], running: false, log: [] };
+  window.__watch = window.__watch || { done: [], failed: [], running: false, log: [] };
   window.__watchRun = async function (ids, { batch = 10, workers = 2, prefix = 'watch' } = {}) {
     const st = window.__watch; if (st.running) return 'already running';
-    st.running = true; st.stop = false; st.total = ids.length; st.started = Date.now();
-    const queue = ids.slice(); let pending = []; let n = 0;
+    st.running = true; st.stop = false; st.held = 0; st.total = ids.length; st.started = Date.now();
+    const seen = new Set(await window.__watchDone()); const queue = ids.filter((i) => !seen.has(i)); st.total = queue.length; let pending = []; let n = 0;
     const flush = () => {
       if (!pending.length) return;
       n++;
       const name = `${prefix}-${String(n).padStart(3, '0')}-${Date.now()}.json`;
-      window.__batches[name] = { blob: new Blob([JSON.stringify({ v: 1, videos: pending })], { type: 'application/json' }), saved: false };
-      pending = [];
+      const text = JSON.stringify({ v: 1, videos: pending }); const ids = pending.map((r) => r.id);
+      st.held++; pending = [];
+      tx('batches', 'readwrite', (s) => s.put(text, name))
+        .then(() => tx('done', 'readwrite', (s) => { for (const i of ids) s.put(1, i); }))
+        .catch((e) => st.log.push(['idb', String(e)]));
     };
     await Promise.all(Array.from({ length: workers }, async (_, slot) => {
       while (queue.length && !st.stop) {
@@ -158,6 +176,6 @@
     }));
     flush(); st.running = false; st.finished = Date.now(); return 'finished';
   };
-  window.__watchStatus = () => { const s = window.__watch; return { running: s.running, total: s.total, done: s.done.length, failed: s.failed.length, mins: s.started ? +((Date.now() - s.started) / 60000).toFixed(1) : 0, log: s.log.slice(-5), unsaved: Object.keys(window.__batches).filter((n) => !window.__batches[n].saved).length, held: Object.keys(window.__batches).length }; };
+  window.__watchStatus = () => { const s = window.__watch; return { running: s.running, total: s.total, done: s.done.length, failed: s.failed.length, mins: s.started ? +((Date.now() - s.started) / 60000).toFixed(1) : 0, log: s.log.slice(-5), batches_made: s.held || 0 }; };
   return 'capture ready';
 })();
