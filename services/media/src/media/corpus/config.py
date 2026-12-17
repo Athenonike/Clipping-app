@@ -33,12 +33,15 @@ class CorpusSettings(BaseSettings):
     corpus_apify_actor: str = "apify/instagram-scraper"
     # Hard ceiling Apify enforces on each actor run, in USD ($0.0027 per result on the free tier).
     corpus_apify_max_usd_per_run: float = Field(default=0.5, gt=0, le=20)
-    # Results (= billed items) per calendar month across all runs; 3,000 is about $8 at free-tier prices.
-    corpus_apify_monthly_results: int = Field(default=3000, ge=0)
+    # Results (= billed items) per calendar month across all runs; 4,000 is about $11 at free-tier prices,
+    # enough for four weekly runs at the defaults below (~890 results, ~$2.40 each).
+    corpus_apify_monthly_results: int = Field(default=4000, ge=0)
     corpus_apify_hashtag_reels: int = Field(default=30, ge=1, le=200)  # per hashtag, to discover accounts
-    corpus_apify_hashtags_per_niche: int = Field(default=2, ge=0, le=6)  # rotated least-recently-used
-    corpus_apify_accounts_per_niche: int = Field(default=6, ge=0, le=50)  # new accounts read per run
-    corpus_apify_reels_per_account: int = Field(default=24, ge=6, le=100)  # the account's baseline window
+    corpus_apify_hashtags_per_niche: int = Field(default=1, ge=0, le=6)  # rotated least-recently-used
+    corpus_apify_accounts_per_niche: int = Field(default=3, ge=0, le=50)  # new accounts read per run
+    # The account's baseline window. Creators who post daily need ~48 to reach posts older than 7 days (the
+    # first real pull: with 20, 4 of 12 accounts had no post old enough to label).
+    corpus_apify_reels_per_account: int = Field(default=48, ge=6, le=100)
     # Skip discovered accounts whose caption is mostly non-Latin script (hook traits are English rules).
     corpus_apify_latin_only: bool = True
     # Let extract.features download each new Reel from Instagram's CDN once and analyse the video itself
