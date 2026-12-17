@@ -3,9 +3,16 @@ import type { SessionUser } from "@/lib/auth";
 
 const NAV: Record<string, { href: string; label: string }[]> = {
   brand: [{ href: "/brand", label: "Campaigns" }],
-  creator: [{ href: "/creator", label: "Briefs" }],
+  creator: [
+    { href: "/creator", label: "Home" },
+    { href: "/creator/briefs", label: "Briefs" },
+    { href: "/creator/accounts", label: "Accounts" },
+    { href: "/creator/earnings", label: "Earnings" },
+    { href: "/creator/profile", label: "Profile" },
+  ],
   admin: [
     { href: "/admin", label: "Admin" },
+    { href: "/admin/creators", label: "Creators" },
     { href: "/brand", label: "Brand view" },
     { href: "/creator", label: "Creator view" },
   ],
