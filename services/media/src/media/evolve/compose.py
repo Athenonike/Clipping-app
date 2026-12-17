@@ -109,18 +109,19 @@ def text_png(
     canvas: tuple[int, int] = (W, H),
     y_frac: float | None = None,
     top_offset: int = 0,
+    align: str = "center",
 ) -> None:
     """Draw one overlay on a transparent full-frame PNG. `top_offset` reserves a top band (meme bar)."""
     cw, ch = canvas
     img = Image.new("RGBA", canvas, (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     spec = {
-        "hook": ("black", 92, (255, 255, 255), None, 9),
+        "hook": ("black", 100, (255, 255, 255), None, 9),
         "big_number": ("black", 230, (255, 255, 255), None, 12),
-        "label": ("extra", 58, (10, 10, 10), (255, 255, 255, 245), 0),
-        "caption": ("bold", 54, (255, 255, 255), (0, 0, 0, 190), 0),
-        "sticker": ("black", 64, (10, 10, 10), (255, 214, 0, 255), 0),
-        "subtitle": ("extra", 56, (255, 255, 255), None, 6),
+        "label": ("extra", 70, (10, 10, 10), (255, 255, 255, 245), 0),
+        "caption": ("bold", 64, (255, 255, 255), (0, 0, 0, 190), 0),
+        "sticker": ("black", 70, (10, 10, 10), (255, 214, 0, 255), 0),
+        "subtitle": ("extra", 66, (255, 255, 255), None, 6),
         "meme": ("extra", 78, (10, 10, 10), None, 0),
     }.get(style, ("extra", 58, (10, 10, 10), (255, 255, 255, 245), 0))
     weight, size, fg, box, stroke = spec
@@ -140,10 +141,10 @@ def text_png(
     else:
         lo, hi = 20, ch - block_h - 20
     y = max(lo, min(hi, cy - block_h // 2))
+    pad = 26 if box else 0
+    bw = int(max(font.getlength(ln) for ln in lines)) + 2 * pad
+    x0 = 48 if align == "left" else (cw - bw) // 2
     if box:
-        pad = 26
-        bw = int(max(font.getlength(ln) for ln in lines)) + 2 * pad
-        x0 = (cw - bw) // 2
         layer = Image.new("RGBA", canvas, (0, 0, 0, 0))
         ImageDraw.Draw(layer).rounded_rectangle(
             (x0, y - pad // 2, x0 + bw, y + block_h + pad // 2), radius=22, fill=box
@@ -154,8 +155,9 @@ def text_png(
         d = ImageDraw.Draw(img)
     for i, ln in enumerate(lines):
         tw = font.getlength(ln)
+        x = x0 + pad if align == "left" else (cw - tw) / 2
         d.text(
-            ((cw - tw) / 2, y + i * lh),
+            (x, y + i * lh),
             ln,
             font=font,
             fill=fg,
@@ -353,17 +355,20 @@ def _encode_split(seg: Split, src: SourceMap, hide: bool, work: str, idx: int, o
     for j, (t_in, sp) in enumerate(((seg.top_in, seg.top_speed), (seg.bottom_in, seg.bottom_speed))):
         span = seg.duration * sp
         inputs += ["-ss", f"{t_in:.3f}", "-t", f"{span:.3f}", "-i", src.path]
-        # Keep the face/hair region: a 1080x960 window from 8% down the frame.
+        # Keep the face/hair region, a 1080x960 window. With burned captions the window ends just above them,
+        # so no half-cut caption line shows at the bottom of either half.
+        top = max(0.0, src.caption_band[0] - 0.5) if src.burned_captions else 0.08
         parts.append(
             f"[{j}:v]{_hide_band(src, hide)},setpts=(PTS-STARTPTS)/{sp:.4f},fps={FPS},"
-            f"scale={W}:{H},crop={W}:{half}:0:{int(H * 0.08)},tpad=stop_mode=clone:stop_duration=2[s{j}]"
+            f"scale={W}:{H},crop={W}:{half}:0:{int(H * top)},tpad=stop_mode=clone:stop_duration=2[s{j}]"
         )
     parts.append("[s0][s1]vstack=inputs=2[st]")
     last, k = "st", 2  # inputs 0 and 1 are the two halves; label images follow
     for j, label in enumerate((seg.top_label, seg.bottom_label)):
         if label:
             png = os.path.join(work, f"split{idx}_{j}.png")
-            text_png(label, "sticker", "top", png, canvas=(W, half), y_frac=0.86 if j == 0 else 0.14)
+            # Beside the face, at eye level: clear of the hair, the burned captions and the app's header.
+            text_png(label, "sticker", "top", png, canvas=(W, half), y_frac=0.42, align="left")
             inputs += ["-loop", "1", "-i", png]
             parts.append(f"[{last}][{k}:v]overlay=0:{0 if j == 0 else half}[o{j}]")
             last = f"o{j}"

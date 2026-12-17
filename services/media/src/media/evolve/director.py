@@ -111,10 +111,12 @@ def source_brief(src: SourceMap) -> str:
     beats = "\n".join(f"  {b.start:.1f}-{b.end:.1f}s [{b.role}] {b.what}" for b in src.beats)
     words = " ".join(f"[{w.start:.1f}]{w.text}" for w in src.words)
     shots = ", ".join(f"{s.start:.1f}-{s.end:.1f}" for s in src.shots)
+    sentences = ", ".join(f"{a:.2f}-{b:.2f}" for a, b in src.sentences) or "(not mapped)"
     comments = "\n".join(f"  - {c}" for c in src.comments) or "  (none)"
     return (
         f"SOURCE VIDEO: {src.duration:.1f}s, brand: {src.brand or 'unknown'}\nSummary: {src.summary}\n"
         f"Beats:\n{beats}\nShots: {shots}\nCreator's speech (timed): {words}\n"
+        f"Sentence spans (cut clips on these; clips are pulled out to whole sentences): {sentences}\n"
         f"Real comments on the original post (objections and questions you can hook on):\n{comments}"
     )
 

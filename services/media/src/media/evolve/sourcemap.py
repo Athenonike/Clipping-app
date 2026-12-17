@@ -40,6 +40,48 @@ def shot_cuts(path: str, threshold: float = 0.25) -> list[float]:
     return [float(x) for x in re.findall(r"pts_time:([0-9.]+)", proc.stderr)]
 
 
+def mean_volume(path: str) -> float:
+    cmd = [shutil.which("ffmpeg") or "ffmpeg", "-hide_banner", "-nostdin", "-i", path]
+    cmd += ["-af", "volumedetect", "-vn", "-f", "null", "-"]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    m = re.search(r"mean_volume: (-?[0-9.]+) dB", proc.stderr)
+    return float(m.group(1)) if m else -20.0
+
+
+def speech_spans(path: str, below_mean_db: float = 7.0, min_pause: float = 0.1) -> list[tuple[float, float]]:
+    """Stretches of speech separated by real pauses in the audio.
+
+    The pause threshold sits a fixed distance below the clip's mean loudness, because creator audio often has
+    a room tone or a quiet music bed that a fixed silence level never drops under.
+    """
+    noise_db = mean_volume(path) - below_mean_db
+    cmd = [
+        shutil.which("ffmpeg") or "ffmpeg",
+        "-hide_banner",
+        "-nostdin",
+        "-i",
+        path,
+        "-af",
+        f"silencedetect=noise={noise_db}dB:d={min_pause}",
+        "-vn",
+        "-f",
+        "null",
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    starts = [float(x) for x in re.findall(r"silence_start: ([0-9.]+)", proc.stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", proc.stderr)]
+    dur = probe(path).duration_s
+    spans, cur = [], 0.0
+    for a, b in zip(starts, [*ends, dur], strict=False):
+        if a - cur > 0.15:
+            spans.append((round(cur, 2), round(a, 2)))
+        cur = b
+    if dur - cur > 0.15:
+        spans.append((round(cur, 2), round(dur, 2)))
+    return spans
+
+
 def ocr_captions(path: str, band: tuple[float, float], width: int, height: int, fps: int = 10) -> list[Word]:
     """Read burned-in captions from the caption band, `fps` samples a second; returns timed caption chunks."""
     if not shutil.which("tesseract"):
@@ -142,6 +184,7 @@ def build(
     if words is None:
         words = ocr_captions(path, caption_band, pr.width, pr.height) if burned_captions else []
     sm = SourceMap(
+        sentences=speech_spans(path) if pr.has_audio else [],
         path=os.path.abspath(path),
         duration=pr.duration_s,
         width=pr.width,

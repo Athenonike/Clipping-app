@@ -48,6 +48,9 @@ class SourceMap(BaseModel):
         (0.54, 0.63), description="Vertical band (fraction of height) where burned captions sit."
     )
     words: list[Word] = []
+    sentences: list[tuple[float, float]] = Field(
+        [], description="Spoken sentences or phrases (start, end), split at real pauses in the audio."
+    )
     shots: list[Shot] = []
     beats: list[Beat] = []
     summary: str = ""
@@ -211,6 +214,44 @@ def _snap(t: float, pts: list[float]) -> float:
     return best if abs(best - t) <= SNAP_WINDOW else t
 
 
+SENTENCE_PULL_IN, SENTENCE_PULL_OUT = 1.6, 1.2
+
+
+def _whole_sentences(seg: Clip, src: SourceMap, first: bool, last: bool) -> None:
+    """Start a clip where a sentence starts and end it where one ends, unless that means a big change.
+
+    A clip that starts deep inside a sentence skips ahead to the next one when that is close.
+
+    Opening mid-clause read as a flop signal in watched Shorts, and so did ending mid-sentence. The
+    opening clip and the closing clip always get whole sentences.
+    """
+    if not src.sentences:
+        return
+    starts = [a for a, _ in src.sentences]
+    for a, b in src.sentences:
+        if a < seg.src_in < b:
+            nxt = next((x for x in starts if x > seg.src_in), None)
+            if first or seg.src_in - a <= SENTENCE_PULL_IN:
+                seg.src_in = a
+            elif nxt is not None and nxt - seg.src_in <= SENTENCE_PULL_IN and nxt < seg.src_out - 1.0:
+                seg.src_in = nxt  # skip the half sentence instead of starting on it
+        if a < seg.src_out < b and (last or b - seg.src_out <= SENTENCE_PULL_OUT):
+            seg.src_out = b
+
+
+SHOT_EDGE = 0.17  # transition frames the source's own editor left around its cuts
+
+
+def _clear_of_shot_changes(seg: Clip, src: SourceMap) -> None:
+    """Keep a clip from grabbing a stray frame or a dissolve from the neighbouring source shot."""
+    for shot in src.shots[1:]:
+        cut = shot.start
+        if seg.src_in - 0.05 <= cut <= seg.src_in + SHOT_EDGE:
+            seg.src_in = min(cut + 0.07, seg.src_out - MIN_SEG)
+        if seg.src_out - SHOT_EDGE <= cut <= seg.src_out + 0.05:
+            seg.src_out = max(cut - SHOT_EDGE, seg.src_in + MIN_SEG)
+
+
 def repair(c: Concept, src: SourceMap) -> Concept:
     """Clamp a concept into a clean, renderable edit of `src`. Returns a new concept.
 
@@ -222,12 +263,16 @@ def repair(c: Concept, src: SourceMap) -> Concept:
     pts = _boundaries(src)
     old_spans, out = [], []
     t_old = 0.0
-    for seg in c.timeline:
+    clip_idx = [i for i, x in enumerate(c.timeline) if isinstance(x, Clip)]
+    last_clip = clip_idx[-1] if clip_idx and clip_idx[-1] == len(c.timeline) - 1 else -1
+    for i, seg in enumerate(c.timeline):
         od = segment_duration(seg)
         seg = seg.model_copy()
         if isinstance(seg, Clip):
+            _whole_sentences(seg, src, first=i == 0, last=i == last_clip)
             seg.src_in = _clamp(_snap(seg.src_in, pts), 0.0, d - MIN_SEG)
             seg.src_out = _clamp(_snap(seg.src_out, pts), seg.src_in + MIN_SEG, d)
+            _clear_of_shot_changes(seg, src)
             seg.speed = _clamp(seg.speed, *SPEED_RANGE)
             seg.zoom = _clamp(seg.zoom, 1.0, MAX_ZOOM)
             seg.freeze_end = _clamp(seg.freeze_end, 0.0, MAX_FREEZE)

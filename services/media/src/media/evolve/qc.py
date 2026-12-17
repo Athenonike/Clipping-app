@@ -16,6 +16,9 @@ from .spec import Concept, Still, segment_duration
 PENALTY = 12.0  # fitness points per issue
 
 
+FLASH_WINDOW = 0.1  # 3 frames at 30 fps
+
+
 def _ffmpeg_stderr(args: list[str]) -> str:
     cmd = [shutil.which("ffmpeg") or "ffmpeg", "-hide_banner", "-nostdin", *args]
     return subprocess.run(cmd, capture_output=True, text=True, check=False).stderr  # noqa: S603
@@ -33,6 +36,12 @@ def check(video: str, concept: Concept, duration: float) -> list[str]:
     )
     for a in re.findall(r"freeze_start: ([0-9.]+)", err):
         issues.append(f"picture frozen from {float(a):.1f}s")
+    # A flash: two picture changes a frame or two apart, i.e. a stray frame from the next or previous shot.
+    err = _ffmpeg_stderr(["-i", video, "-vf", "select='gt(scene,0.2)',showinfo", "-an", "-f", "null", "-"])
+    changes = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", err)]
+    for a, b in zip(changes, changes[1:], strict=False):
+        if b - a <= FLASH_WINDOW:
+            issues.append(f"stray flash frame at {a:.2f}s")
     err = _ffmpeg_stderr(["-i", video, "-vf", "blackdetect=d=0.3:pix_th=0.06", "-an", "-f", "null", "-"])
     cards_black = any(getattr(s, "bg", "") == "black" for s in concept.timeline)
     if not cards_black:
