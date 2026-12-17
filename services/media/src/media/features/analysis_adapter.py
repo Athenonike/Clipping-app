@@ -54,13 +54,20 @@ def _load(name: str) -> ModuleType | None:
 class Toolkit:
     """Shared media analysis. Tests replace methods on an instance to avoid FFmpeg or models."""
 
-    def __init__(self, transcriber_kind: str | None = None, text_embedder: str | None = None) -> None:
+    def __init__(
+        self,
+        transcriber_kind: str = "none",
+        whisper_model: str = "base",
+        whisper_compute_type: str = "int8",
+        embedding_model: str = "none",
+    ) -> None:
         self._ffmpeg = _load("ffmpeg")
         self._signals = _load("signals")
         self._transcribe = _load("transcribe")
         self._embed = _load("embed")
         self._transcriber_kind = transcriber_kind
-        self._text_embedder_name = text_embedder
+        self._whisper = (whisper_model, whisper_compute_type)
+        self._text_embedder_name = embedding_model
         self._transcriber: Any = None
         self._text_embedder: TextEmbedder | None = None
 
@@ -91,16 +98,15 @@ class Toolkit:
     def transcriber_name(self) -> str | None:
         if self._transcribe is None or self._transcriber_kind == "none":
             return None
-        return self._transcriber_kind or "default"
+        return f"{self._transcriber_kind}/{self._whisper[0]}"
 
     def transcribe(self, audio: npt.NDArray[np.float32]) -> KnownTranscript | None:
         if self._transcribe is None or self._transcriber_kind == "none":
             return None
         if self._transcriber is None:
-            if self._transcriber_kind:
-                self._transcriber = self._transcribe.get_transcriber(self._transcriber_kind)
-            else:
-                self._transcriber = self._transcribe.get_transcriber()
+            self._transcriber = self._transcribe.get_transcriber(
+                self._transcriber_kind, self._whisper[0], self._whisper[1]
+            )
         t = self._transcriber.transcribe(audio)
         words = [Word(w=x.w, s=float(x.s), e=float(x.e), p=getattr(x, "p", None)) for x in t.words]
         return KnownTranscript(text=t.text, words=words, language=t.language, model=getattr(t, "model", None))
@@ -110,11 +116,7 @@ class Toolkit:
         if self._embed is None or self._text_embedder_name == "none":
             return None
         if self._text_embedder is None:
-            e = (
-                self._embed.get_embedder(self._text_embedder_name)
-                if self._text_embedder_name
-                else self._embed.get_embedder()
-            )
+            e = self._embed.get_embedder(self._text_embedder_name)
             self._text_embedder = TextEmbedder(model=e.model, dims=int(e.dims), _impl=e)
         return self._text_embedder
 

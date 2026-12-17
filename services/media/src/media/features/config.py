@@ -33,8 +33,12 @@ class FeatureSettings(BaseSettings):
     features_audio_embedder: Literal["clap", "none"] = "clap"
     features_clap_model: str = "laion/clap-htsat-unfused"
     features_tempo: Literal["librosa", "none"] = "librosa"
-    # Text embeddings come from media.analysis.embed (EMBEDDING_MODEL); "none" skips them.
-    features_text_embedder: str | None = None
+    # Transcription and text embeddings run in media.analysis (ingest). Same variables and defaults as
+    # media.config, read here too so the CLI works without DATABASE_URL. "none" skips either.
+    transcriber: str = "faster-whisper"
+    whisper_model: str = "base"
+    whisper_compute_type: str = "int8"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
 
     features_keyframes: int = Field(default=8, ge=4, le=32)
     # For the per-video cost figure: what one CPU-second of the media host costs. Default $0.10/core-hour.

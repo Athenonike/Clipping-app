@@ -27,7 +27,13 @@ class Extractor:
     @classmethod
     def from_env(cls, settings: FeatureSettings | None = None) -> Extractor:
         s = settings or get_feature_settings()
-        return cls(s, Toolkit(text_embedder=s.features_text_embedder), load_analyzers(s), get_labeler(s))
+        toolkit = Toolkit(
+            transcriber_kind=s.transcriber,
+            whisper_model=s.whisper_model,
+            whisper_compute_type=s.whisper_compute_type,
+            embedding_model=s.embedding_model,
+        )
+        return cls(s, toolkit, load_analyzers(s), get_labeler(s))
 
     def run(self, subject: SubjectInput) -> FeatureRow:
         return extract(subject, self.settings, self.toolkit, self.analyzers, self.labeler)
