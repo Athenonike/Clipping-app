@@ -30,6 +30,7 @@ JOB_REGISTRY: dict[str, JobSpec] = {
     "corpus.collect": JobSpec(payload=models.CorpusCollectPayload, result=None, handler="media"),
     "corpus.refresh": JobSpec(payload=models.CorpusRefreshPayload, result=None, handler="media"),
     "build.patterns": JobSpec(payload=models.BuildPatternsPayload, result=None, handler="media"),
+    "render.brief": JobSpec(payload=models.RenderBriefPayload, result=None, handler="media"),
 }
 
 PLATFORM_VALUES: tuple[str, ...] = ("instagram", "tiktok", "youtube")

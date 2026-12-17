@@ -263,6 +263,25 @@ class GenerateBriefsPayload(BaseModel):
     explore_share: float | None = Field(0.2, ge=0.0, le=1.0)
 
 
+class RenderBriefPayload(BaseModel):
+    """
+    Workstream 3. Render one brief into a finished vertical video from its source clip (hook text, burned-in captions, on-screen text, the opening where footage allows). Shots only a creator can film are listed on the render, never faked.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    brief_id: UUID
+    look: str | None = Field(
+        None,
+        description="Force a visual look (media/render/looks.py) instead of the one assigned from the brief's place in its batch.",
+        min_length=1,
+    )
+    force: bool | None = Field(
+        False, description="Render again even when a current render exists."
+    )
+
+
 class FingerprintSubmissionPayload(BaseModel):
     """
     Workstream 6. Perceptual video hash + audio fingerprint of a creator's uploaded cut, compared against the campaign.

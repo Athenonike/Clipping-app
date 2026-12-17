@@ -184,6 +184,23 @@ export interface GenerateBriefsPayload {
   explore_share?: number;
 }
 /**
+ * Workstream 3. Render one brief into a finished vertical video from its source clip (hook text, burned-in captions, on-screen text, the opening where footage allows). Shots only a creator can film are listed on the render, never faked.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "RenderBriefPayload".
+ */
+export interface RenderBriefPayload {
+  brief_id: string;
+  /**
+   * Force a visual look (media/render/looks.py) instead of the one assigned from the brief's place in its batch.
+   */
+  look?: string;
+  /**
+   * Render again even when a current render exists.
+   */
+  force?: boolean;
+}
+/**
  * Workstream 6. Perceptual video hash + audio fingerprint of a creator's uploaded cut, compared against the campaign.
  *
  * This interface was referenced by `ClippingContracts`'s JSON-Schema

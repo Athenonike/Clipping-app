@@ -159,6 +159,17 @@
         "explore_share": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.2 }
       }
     },
+    "RenderBriefPayload": {
+      "description": "Workstream 3. Render one brief into a finished vertical video from its source clip (hook text, burned-in captions, on-screen text, the opening where footage allows). Shots only a creator can film are listed on the render, never faked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["brief_id"],
+      "properties": {
+        "brief_id": { "type": "string", "format": "uuid" },
+        "look": { "description": "Force a visual look (media/render/looks.py) instead of the one assigned from the brief's place in its batch.", "type": "string", "minLength": 1 },
+        "force": { "description": "Render again even when a current render exists.", "type": "boolean", "default": false }
+      }
+    },
     "FingerprintSubmissionPayload": {
       "description": "Workstream 6. Perceptual video hash + audio fingerprint of a creator's uploaded cut, compared against the campaign.",
       "type": "object",

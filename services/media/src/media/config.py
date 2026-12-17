@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     max_source_seconds: float = Field(1800, description="Longer uploads are rejected (30 minutes).")
     normalize_preset: str = "veryfast"
 
+    # Render step (workstream 3): finished videos from briefs.
+    render_on_generate: bool = Field(
+        True, description="Queue a render.brief job for every brief a generate.briefs run creates."
+    )
+    render_preset: str = "veryfast"
+
     # Outcome tracking (virality brief V3). Developer-app credentials for token refresh; see the README.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
