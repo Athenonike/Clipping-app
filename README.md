@@ -117,7 +117,7 @@ production). Nothing secret is committed.
 | Anthropic | An API key with a monthly spend cap | `ANTHROPIC_API_KEY` |
 | Vercel | A project importing this repo, root directory `apps/web` (framework Next.js) | the web variables above |
 | Stripe | An account with Connect (Express) enabled; test mode keys are enough to start. Add a webhook endpoint `https://<domain>/api/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired` (locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
-| Media host | Fly.io or Modal (build plan); runs `services/media/Dockerfile` twice: `media-api` and `media-worker` | `DATABASE_URL`, `R2_*`, `ANTHROPIC_API_KEY`, `TOKEN_ENCRYPTION_KEY` |
+| Media host | Fly.io or Modal (build plan); runs `services/media/Dockerfile` twice: `media-api` and `media-worker` | `DATABASE_URL`, `R2_*`, `ANTHROPIC_API_KEY`, `TOKEN_ENCRYPTION_KEY`, `YOUTUBE_API_KEY` |
 | (generate yourself) | `openssl rand -base64 32` | `TOKEN_ENCRYPTION_KEY` (same value in web and media) |
 
 Apply the schema to the hosted project with `pnpm --filter @clipping/db supabase link --project-ref <ref>` then
