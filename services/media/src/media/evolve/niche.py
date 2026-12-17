@@ -61,6 +61,9 @@ class Candidate(BaseModel):
     caption: str = ""
     posted: str = ""
     video_url: str = ""
+    baseline_only: bool = Field(
+        default=False, description="Only used to measure its account's normal (e.g. a profile scrape)."
+    )
     breakout: float = 0.0
     score: float = 0.0
 
@@ -155,6 +158,7 @@ def load_candidates(items: list[dict[str, Any]]) -> list[Candidate]:
                 caption=str(it.get("caption") or "")[:300],
                 posted=str(it.get("timestamp") or ""),
                 video_url=str(it.get("videoUrl") or ""),
+                baseline_only=bool(it.get("baselineOnly")),
             )
         )
     return out
@@ -177,7 +181,8 @@ def rank(
 ) -> list[Candidate]:
     """Breakout = plays / the account's median plays among the posts found (needs 3+ posts from that
     account; otherwise the median of all posts found). Score = log10(plays) * sqrt(breakout), so a
-    10x breakout on a mid account beats a 1x post on a giant one, but reach still counts."""
+    10x breakout on a mid account beats a 1x post on a giant one, but reach still counts.
+    Posts marked baseline_only (an account's recent reels) count toward its normal but are not returned."""
     now = now or datetime.now(UTC)
     pool = [
         c
@@ -195,7 +200,7 @@ def rank(
         base = statistics.median(by_owner[c.owner]) if len(by_owner[c.owner]) >= 3 else overall
         c.breakout = round(c.plays / max(base, 1.0), 2)
         c.score = round(math.log10(max(c.plays, 10)) * math.sqrt(min(c.breakout, 50.0)), 3)
-    return sorted(pool, key=lambda c: c.score, reverse=True)
+    return sorted((c for c in pool if not c.baseline_only), key=lambda c: c.score, reverse=True)
 
 
 def shortlist(

@@ -328,6 +328,7 @@ def test_rank_prefers_breakouts_over_big_accounts() -> None:
     items += [post("small", i, 20_000) for i in range(3)] + [post("small", 9, 400_000)]
     items += [post("small", 10, 9_000_000, dur=180.0), {"url": "x", "videoPlayCount": None}]
     ranked = rank(load_candidates(items), now=datetime(2026, 12, 17, tzinfo=UTC))
+    assert not rank(load_candidates([{**i, "baselineOnly": True} for i in items[:4]]))
     assert len(ranked) == 8  # the 3-minute video and the photo are out
     assert ranked[0].owner == "small" and ranked[0].plays == 400_000
     assert ranked[0].breakout == 20.0
