@@ -112,7 +112,9 @@ d("schema", () => {
   });
 
   it("every table has RLS on and an org_id, except the platform-wide ones", async () => {
-    const global = new Set(["orgs", "profiles", "memberships", "public_videos", "patterns", "model_versions", "bandit_arms"]);
+    const global = new Set(["orgs", "profiles", "memberships", "public_videos", "patterns", "model_versions", "bandit_arms",
+      // Pattern library (virality V2): platform-wide, admin-read only.
+      "pattern_builds", "public_video_patterns", "corpus_api_calls"]);
     const { rows } = await pool.query<{ tablename: string; rowsecurity: boolean; has_org: boolean }>(
       `select t.tablename, t.rowsecurity,
               exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t.tablename and c.column_name = 'org_id') as has_org
