@@ -16,6 +16,7 @@ def test_presign_put_offline() -> None:
         r2_access_key_id="k",
         r2_secret_access_key="s",  # type: ignore[arg-type]
         r2_bucket="b",
+        s3_endpoint_url=None,  # CI sets S3_ENDPOINT_URL for the integration job
     )
     url = presign_put("orgs/o1/source/v1/a.mp4", "video/mp4", settings=s)
     assert url.startswith("https://acct.r2.cloudflarestorage.com/b/orgs/o1/source/v1/a.mp4?")

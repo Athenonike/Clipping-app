@@ -16,9 +16,11 @@ Python 3.12 service for video and ML work. Two entry points share one codebase:
    from clipping_contracts.models import IngestVideoPayload
    from . import JobContext, PermanentError, handler
 
+
    @handler("ingest.video")
-   def ingest(payload: IngestVideoPayload, ctx: JobContext) -> None:
-       ...  # use ctx.conn for SQL (committed on success, rolled back on error)
+   def ingest(
+       payload: IngestVideoPayload, ctx: JobContext
+   ) -> None: ...  # use ctx.conn for SQL (committed on success, rolled back on error)
    ```
 3. Import the module at the bottom of `src/media/handlers/__init__.py`.
 
