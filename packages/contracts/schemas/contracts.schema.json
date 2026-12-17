@@ -118,6 +118,34 @@
         "subject_id": { "type": "string", "format": "uuid" }
       }
     },
+    "CorpusCollectPayload": {
+      "description": "Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform"],
+      "properties": {
+        "platform": { "type": "string", "enum": ["youtube", "instagram"] },
+        "niche": { "description": "One seeded niche (media.corpus.niches); all niches when omitted.", "type": "string" },
+        "max_units": { "description": "Cap on quota this run may spend (YouTube units, Instagram calls).", "type": "integer", "minimum": 1 }
+      }
+    },
+    "CorpusRefreshPayload": {
+      "description": "Virality brief V2. Refresh raw API fields of public videos before they expire; purge what cannot be refreshed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "default": 5000 }
+      }
+    },
+    "BuildPatternsPayload": {
+      "description": "Virality brief V2. Weekly: mine viral-versus-normal patterns, check them on held-out accounts, write them up, replace the active set.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_support": { "type": "integer", "minimum": 3, "default": 15 },
+        "bootstrap": { "type": "integer", "minimum": 50, "maximum": 5000, "default": 400 }
+      }
+    },
     "GenerateBriefsPayload": {
       "description": "Workstream 3. Generate ~300 candidates for a campaign's moments, score, select 30-50 distinct briefs.",
       "type": "object",
@@ -157,6 +185,15 @@
       "required": ["post_id"],
       "properties": {
         "post_id": { "type": "string", "format": "uuid" }
+      }
+    },
+    "ComputeBaselinePayload": {
+      "description": "Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["social_account_id"],
+      "properties": {
+        "social_account_id": { "type": "string", "format": "uuid" }
       }
     },
     "ComputeVettingPayload": {

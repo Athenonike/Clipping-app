@@ -37,6 +37,17 @@ class Settings(BaseSettings):
     max_source_seconds: float = Field(1800, description="Longer uploads are rejected (30 minutes).")
     normalize_preset: str = "veryfast"
 
+    # Outcome tracking (virality brief V3). Developer-app credentials for token refresh; see the README.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    tiktok_client_key: str | None = None
+    tiktok_client_secret: SecretStr | None = None
+    instagram_graph_host: str = "https://graph.instagram.com"
+    instagram_api_version: str = "v26.0"
+    outcomes_fake_platforms: bool = Field(
+        False, description="Use deterministic fake platform data instead of the real APIs (local dev, CI)."
+    )
+
     worker_id: str | None = None
     worker_concurrency: int = 1
     worker_lease_seconds: int = 300

@@ -195,6 +195,54 @@ class ExtractFeaturesPayload(BaseModel):
     subject_id: UUID
 
 
+class Platform1(str, Enum):
+    YOUTUBE = "youtube"
+    INSTAGRAM = "instagram"
+
+
+class CorpusCollectPayload(BaseModel):
+    """
+    Virality brief V2. Find public Shorts/Reels through official APIs for the pattern library, with same-account baselines.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    platform: Platform1
+    niche: str | None = Field(
+        None,
+        description="One seeded niche (media.corpus.niches); all niches when omitted.",
+    )
+    max_units: int | None = Field(
+        None,
+        description="Cap on quota this run may spend (YouTube units, Instagram calls).",
+        ge=1,
+    )
+
+
+class CorpusRefreshPayload(BaseModel):
+    """
+    Virality brief V2. Refresh raw API fields of public videos before they expire; purge what cannot be refreshed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    limit: int | None = Field(5000, ge=1)
+
+
+class BuildPatternsPayload(BaseModel):
+    """
+    Virality brief V2. Weekly: mine viral-versus-normal patterns, check them on held-out accounts, write them up, replace the active set.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    min_support: int | None = Field(15, ge=3)
+    bootstrap: int | None = Field(400, ge=50, le=5000)
+
+
 class GenerateBriefsPayload(BaseModel):
     """
     Workstream 3. Generate ~300 candidates for a campaign's moments, score, select 30-50 distinct briefs.
@@ -247,6 +295,17 @@ class ComputeOutcomePayload(BaseModel):
         extra="forbid",
     )
     post_id: UUID
+
+
+class ComputeBaselinePayload(BaseModel):
+    """
+    Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    social_account_id: UUID
 
 
 class ComputeVettingPayload(BaseModel):

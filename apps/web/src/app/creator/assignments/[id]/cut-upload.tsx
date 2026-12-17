@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { UploadTicket } from "@clipping/contracts";
 
-export function UploadForm() {
+/** Upload the creator's cut straight to storage with a signed URL, then hand it to review. */
+export function CutUpload({ assignmentId }: { assignmentId: string }) {
   const router = useRouter();
-  const [status, setStatus] = useState<string>("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -14,23 +14,22 @@ export function UploadForm() {
     if (!file) return;
     setBusy(true);
     try {
-      setStatus("Requesting upload URL…");
-      const res = await fetch("/api/uploads", {
+      const type = file.type || "video/mp4";
+      setStatus("Preparing upload…");
+      const res = await fetch(`/api/creator/assignments/${assignmentId}/submissions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ filename: file.name, content_type: file.type || "video/mp4", bytes: file.size }),
+        body: JSON.stringify({ filename: file.name, content_type: type, bytes: file.size }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
-      const ticket = (await res.json()) as UploadTicket;
-
+      const ticket = (await res.json()) as { submission_id: string; upload_url: string };
       setStatus(`Uploading ${(file.size / 1e6).toFixed(1)} MB…`);
-      const put = await fetch(ticket.upload_url, { method: "PUT", body: file, headers: { "content-type": file.type || "video/mp4" } });
+      const put = await fetch(ticket.upload_url, { method: "PUT", body: file, headers: { "content-type": type } });
       if (!put.ok) throw new Error(`storage rejected the upload (${put.status})`);
-
-      setStatus("Finishing…");
-      const done = await fetch(`/api/uploads/${ticket.source_video_id}/complete`, { method: "POST" });
+      setStatus("Sending to review…");
+      const done = await fetch(`/api/creator/submissions/${ticket.submission_id}/complete`, { method: "POST" });
       if (!done.ok) throw new Error((await done.json()).error ?? done.statusText);
-      setStatus("Uploaded. Ingest is queued.");
+      setStatus("Uploaded. We'll check it and let you know.");
       router.refresh();
     } catch (err) {
       setStatus(`Upload failed: ${(err as Error).message}`);
@@ -41,9 +40,9 @@ export function UploadForm() {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 text-sm">
       <input type="file" accept="video/*" onChange={onChange} disabled={busy} />
-      {status && <p className="text-sm text-neutral-500">{status}</p>}
+      {status && <p className="text-neutral-500">{status}</p>}
     </div>
   );
 }
