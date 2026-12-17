@@ -10,6 +10,7 @@
     "pull.metrics": { "payload": "PullMetricsPayload", "result": null, "handler": "media", "workstream": "7" },
     "compute.outcome": { "payload": "ComputeOutcomePayload", "result": null, "handler": "media", "workstream": "V3" },
     "compute.baseline": { "payload": "ComputeBaselinePayload", "result": null, "handler": "media", "workstream": "V3" },
+    "report.experiment": { "payload": "ReportExperimentPayload", "result": null, "handler": "media", "workstream": "V5" },
     "compute.vetting": { "payload": "ComputeVettingPayload", "result": null, "handler": "media", "workstream": "5" }
   }
 }

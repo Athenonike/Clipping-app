@@ -387,6 +387,25 @@ export const contractsSchema = {
         }
       }
     },
+    "ReportExperimentPayload": {
+      "description": "Virality brief V5. Build the model-vs-random report for one experiment, cumulative up to period_end, and store it in experiment_reports.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "experiment_id",
+        "period_end"
+      ],
+      "properties": {
+        "experiment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "period_end": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "ComputeVettingPayload": {
       "description": "Workstream 5. Score a connected social account and assign a tier.",
       "type": "object",
@@ -760,6 +779,12 @@ export const jobRegistry = {
     "handler": "media",
     "workstream": "V3"
   },
+  "report.experiment": {
+    "payload": "ReportExperimentPayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V5"
+  },
   "compute.vetting": {
     "payload": "ComputeVettingPayload",
     "result": null,
@@ -769,7 +794,7 @@ export const jobRegistry = {
 } as const;
 
 export type JobType = keyof typeof jobRegistry;
-export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","compute.vetting"] as const;
+export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","report.experiment","compute.vetting"] as const;
 
 export interface JobPayloads {
   "system.ping": T.SystemPingPayload;
@@ -781,6 +806,7 @@ export interface JobPayloads {
   "pull.metrics": T.PullMetricsPayload;
   "compute.outcome": T.ComputeOutcomePayload;
   "compute.baseline": T.ComputeBaselinePayload;
+  "report.experiment": T.ReportExperimentPayload;
   "compute.vetting": T.ComputeVettingPayload;
 }
 
@@ -794,6 +820,7 @@ export interface JobResults {
   "pull.metrics": Record<string, unknown> | null;
   "compute.outcome": Record<string, unknown> | null;
   "compute.baseline": Record<string, unknown> | null;
+  "report.experiment": Record<string, unknown> | null;
   "compute.vetting": Record<string, unknown> | null;
 }
 

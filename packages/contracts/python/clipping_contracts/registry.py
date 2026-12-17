@@ -25,6 +25,7 @@ JOB_REGISTRY: dict[str, JobSpec] = {
     "pull.metrics": JobSpec(payload=models.PullMetricsPayload, result=None, handler="media"),
     "compute.outcome": JobSpec(payload=models.ComputeOutcomePayload, result=None, handler="media"),
     "compute.baseline": JobSpec(payload=models.ComputeBaselinePayload, result=None, handler="media"),
+    "report.experiment": JobSpec(payload=models.ReportExperimentPayload, result=None, handler="media"),
     "compute.vetting": JobSpec(payload=models.ComputeVettingPayload, result=None, handler="media"),
 }
 

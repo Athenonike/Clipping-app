@@ -260,6 +260,18 @@ class ComputeBaselinePayload(BaseModel):
     social_account_id: UUID
 
 
+class ReportExperimentPayload(BaseModel):
+    """
+    Virality brief V5. Build the model-vs-random report for one experiment, cumulative up to period_end, and store it in experiment_reports.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    experiment_id: UUID
+    period_end: AwareDatetime
+
+
 class ComputeVettingPayload(BaseModel):
     """
     Workstream 5. Score a connected social account and assign a tier.
