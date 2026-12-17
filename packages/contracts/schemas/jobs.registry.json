@@ -1,0 +1,14 @@
+{
+  "$comment": "Every job type, its payload and result types (names of $defs in contracts.schema.json) and the service that handles it. Producers may only enqueue types listed here. Add a type here before writing its handler.",
+  "jobs": {
+    "system.ping": { "payload": "SystemPingPayload", "result": "SystemPingResult", "handler": "media", "workstream": "1" },
+    "ingest.video": { "payload": "IngestVideoPayload", "result": null, "handler": "media", "workstream": "2" },
+    "find.moments": { "payload": "FindMomentsPayload", "result": null, "handler": "media", "workstream": "2" },
+    "extract.features": { "payload": "ExtractFeaturesPayload", "result": null, "handler": "media", "workstream": "V1" },
+    "generate.briefs": { "payload": "GenerateBriefsPayload", "result": null, "handler": "media", "workstream": "3" },
+    "fingerprint.submission": { "payload": "FingerprintSubmissionPayload", "result": null, "handler": "media", "workstream": "6" },
+    "pull.metrics": { "payload": "PullMetricsPayload", "result": null, "handler": "media", "workstream": "7" },
+    "compute.outcome": { "payload": "ComputeOutcomePayload", "result": null, "handler": "media", "workstream": "V3" },
+    "compute.vetting": { "payload": "ComputeVettingPayload", "result": null, "handler": "media", "workstream": "5" }
+  }
+}

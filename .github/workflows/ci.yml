@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Lint, typecheck, build, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Contracts are regenerated
+        run: pnpm --filter @clipping/contracts gen:check
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Unit tests (TypeScript)
+        run: pnpm test
+      - name: Media service lint, types, unit tests
+        working-directory: services/media
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+          uv run pytest -q
+
+  integration:
+    name: Database, queue round trip, upload (end to end)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/clipping_test
+      S3_ENDPOINT_URL: http://127.0.0.1:9000
+      R2_ACCESS_KEY_ID: test
+      R2_SECRET_ACCESS_KEY: test
+      R2_BUCKET: clipping-media
+      MEDIA_DB_TESTS: "1"
+      E2E: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Start S3-compatible storage (moto)
+        run: |
+          nohup uvx --from 'moto[server]==5.1.*' moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:9000/ >/dev/null && break; sleep 1; done
+      - run: pnpm --filter @clipping/contracts --filter @clipping/db build
+      - name: Apply migrations to a fresh database
+        run: pnpm db:test-reset
+      - name: Schema, RLS and queue tests
+        run: pnpm --filter @clipping/db test
+      - name: Media worker tests against the queue
+        working-directory: services/media
+        run: uv sync --frozen && uv run pytest -q
+      - name: End to end (web -> queue -> media worker -> web, and R2 upload)
+        run: pnpm --filter @clipping/web test

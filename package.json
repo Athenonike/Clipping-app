@@ -1,0 +1,29 @@
+{
+  "name": "clipping-platform",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "contracts:gen": "pnpm --filter @clipping/contracts gen",
+    "db:test-reset": "pnpm --filter @clipping/db test:reset"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.16",
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "supabase",
+      "esbuild",
+      "sharp",
+      "unrs-resolver"
+    ]
+  }
+}

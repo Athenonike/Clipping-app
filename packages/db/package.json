@@ -1,0 +1,30 @@
+{
+  "name": "@clipping/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:reset": "bash scripts/test-reset.sh",
+    "gen:types": "supabase gen types typescript --local --schema public > src/database.types.ts",
+    "supabase": "supabase"
+  },
+  "dependencies": {
+    "@clipping/contracts": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@types/node": "^22",
+    "supabase": "^2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
