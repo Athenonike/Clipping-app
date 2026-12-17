@@ -5,6 +5,8 @@
   media-evolve render CONCEPT.json map.json --out video.mp4      (render one concept, no API calls)
   media-evolve study  VIDEO.mp4 [--out recipe.json] [--no-labels] (write down every editing choice)
   media-evolve copy   REFERENCE.mp4 map.json --out DIR             (rebuild a real edit on this footage)
+  media-evolve niche  map.json --out profile.json                  (name the niche + hashtags to search)
+  media-evolve refs   POSTS.json profile.json --out refs.json [--top 8]  (rank breakouts, keep rebuildable)
 
 Needs ANTHROPIC_API_KEY for map/run. For a natural voiceover set KOKORO_MODEL / KOKORO_VOICES (see voice.py).
 """
@@ -57,6 +59,14 @@ def main(argv: list[str] | None = None) -> int:
     cp.add_argument("--out", required=True)
     cp.add_argument("--tries", type=int, default=2)
     cp.add_argument("--budget", type=float, default=10.0)
+    ni = sub.add_parser("niche")
+    ni.add_argument("map")
+    ni.add_argument("--out", required=True)
+    rf = sub.add_parser("refs")
+    rf.add_argument("posts", help="JSON list of scraped posts (Apify Instagram scraper export)")
+    rf.add_argument("profile")
+    rf.add_argument("--out", required=True)
+    rf.add_argument("--top", type=int, default=8)
     o = sub.add_parser("render")
     o.add_argument("concept")
     o.add_argument("map")
@@ -95,6 +105,30 @@ def main(argv: list[str] | None = None) -> int:
                 fh.write(rec.model_dump_json(indent=1))
         print(rec.summary())
         print(f"Claude spend ${claude.ledger.cost_usd:.2f}")
+        return 0
+    if a.cmd == "niche":
+        from .niche import profile
+
+        prof = profile(claude, SourceMap.model_validate_json(_read(a.map)))
+        with open(a.out, "w") as fh:
+            fh.write(prof.model_dump_json(indent=1))
+        print(prof.model_dump_json(indent=1))
+        print(f"Claude spend ${claude.ledger.cost_usd:.3f}")
+        return 0
+    if a.cmd == "refs":
+        from .niche import NicheProfile, load_candidates, rank, shortlist
+
+        prof = NicheProfile.model_validate_json(_read(a.profile))
+        ranked = rank(load_candidates(json.loads(_read(a.posts))))
+        chosen = shortlist(claude, prof, ranked, n=a.top)
+        found = [c.model_dump() | {"why": why} for c, why in chosen]
+        with open(a.out, "w") as fh:
+            json.dump(found, fh, indent=1)
+        for i, row in enumerate(found, 1):
+            print(
+                f"{i}. @{row['owner']} {row['plays']:,} plays ({row['breakout']}x) {row['url']}  {row['why']}"
+            )
+        print(f"{len(ranked)} posts ranked; Claude spend ${claude.ledger.cost_usd:.3f}")
         return 0
     if a.cmd == "copy":
         from .copyedit import copy_edit

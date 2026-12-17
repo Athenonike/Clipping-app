@@ -308,3 +308,27 @@ def test_repair_gives_the_last_word_room_to_land() -> None:
     last = r.timeline[-1]
     assert isinstance(last, Clip) and last.freeze_end > 0  # source ends here, so the tail is a short hold
     assert total_duration(r) == pytest.approx(10.5)
+
+
+def test_rank_prefers_breakouts_over_big_accounts() -> None:
+    from datetime import UTC, datetime
+
+    from media.evolve.niche import load_candidates, rank
+
+    def post(owner: str, n: int, plays: int, dur: float = 20.0) -> dict[str, object]:
+        return {
+            "url": f"https://www.instagram.com/reel/{owner}{n}/",
+            "ownerUsername": owner,
+            "videoPlayCount": plays,
+            "videoDuration": dur,
+            "timestamp": "2026-11-01T00:00:00.000Z",
+        }
+
+    items = [post("giant", i, 2_000_000) for i in range(4)]
+    items += [post("small", i, 20_000) for i in range(3)] + [post("small", 9, 400_000)]
+    items += [post("small", 10, 9_000_000, dur=180.0), {"url": "x", "videoPlayCount": None}]
+    ranked = rank(load_candidates(items), now=datetime(2026, 12, 17, tzinfo=UTC))
+    assert len(ranked) == 8  # the 3-minute video and the photo are out
+    assert ranked[0].owner == "small" and ranked[0].plays == 400_000
+    assert ranked[0].breakout == 20.0
+    assert ranked[1].owner == "giant" and ranked[1].breakout == 1.0
