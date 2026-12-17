@@ -13,6 +13,7 @@ timing), on-screen text and sound cues.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -133,7 +134,10 @@ def text_png(
     max_w = int(cw * 0.70)  # keeps clear of the Reels buttons down the right edge
     if style in ("hook", "sticker", "clean"):
         text = text.upper()
-    accent = {w.strip("*") for w in text.split() if w.startswith("*")} if style == "clean" else set()
+    accent: set[str] = set()
+    if style == "clean":  # *marked* words, single or a whole *marked phrase*, render red
+        for span in re.findall(r"\*([^*]+)\*", text):
+            accent.update(w.strip(".,!?") for w in span.split())
     text = text.replace("*", "")
     lines = _wrap(text, font, max_w)
     while len(lines) > 4 and size > 36:
