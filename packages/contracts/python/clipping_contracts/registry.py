@@ -25,6 +25,9 @@ JOB_REGISTRY: dict[str, JobSpec] = {
     "pull.metrics": JobSpec(payload=models.PullMetricsPayload, result=None, handler="media"),
     "compute.outcome": JobSpec(payload=models.ComputeOutcomePayload, result=None, handler="media"),
     "compute.vetting": JobSpec(payload=models.ComputeVettingPayload, result=None, handler="media"),
+    "corpus.collect": JobSpec(payload=models.CorpusCollectPayload, result=None, handler="media"),
+    "corpus.refresh": JobSpec(payload=models.CorpusRefreshPayload, result=None, handler="media"),
+    "build.patterns": JobSpec(payload=models.BuildPatternsPayload, result=None, handler="media"),
 }
 
 PLATFORM_VALUES: tuple[str, ...] = ("instagram", "tiktok", "youtube")
