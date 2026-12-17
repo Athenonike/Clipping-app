@@ -97,9 +97,10 @@ def context() -> RetrievalContext:
     return RetrievalContext(
         niches=["productivity"],
         patterns=[
-            PatternRef("p1", "POV + named pain", "hook_type=pov|named_pain=true", 2.4, ratio_ci_low=1.8),
-            PatternRef("p2", "Result in a number", "has_number=true|named_result=true", 1.9),
+            PatternRef("p1", "POV + named pain", "hook_named_pain|hook_type=pov", 2.4, ratio_ci_low=1.8),
+            PatternRef("p2", "Result in a number", "hook_named_result|hook_number", 1.9),
             PatternRef("p3", "Demo before the how", "hook_type=demo_first", 1.6),
+            PatternRef("p4", "Long hook", "hook_words=long", 0.5, kind="avoid", ratio_ci_high=0.7),
         ],
         viral_examples=[
             Example("POV: you stopped overspending without trying", "pov", "viral", 1.2),

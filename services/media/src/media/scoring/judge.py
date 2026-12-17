@@ -20,7 +20,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from .config import ScoringSettings
-from .retrieval import RetrievalContext
+from .retrieval import PatternRef, RetrievalContext
 from .rubric import MAX_ONSCREEN_WORDS, RUBRIC_VERSION, rule_fallback_scores
 
 log = logging.getLogger("media.scoring")
@@ -130,13 +130,16 @@ def _context_block(ctx: RetrievalContext) -> str:
     def lines(xs: list[str]) -> str:
         return "\n".join(f"- {x}" for x in xs) if xs else "- (none yet)"
 
-    pats = [
-        f"{p.name} [{p.cluster_key}]: {p.strength:.1f}x more common in viral posts than the same"
-        " accounts' normal posts" + (f". {p.description}" if p.description else "")
-        if p.strength is not None
-        else f"{p.name} [{p.cluster_key}]"
-        for p in ctx.patterns
-    ]
+    def pat(p: PatternRef) -> str:
+        if p.strength is None:
+            return f"{p.name} [{p.cluster_key}]"
+        how = "more" if p.kind == "boost" else "less"
+        ratio = p.strength if p.kind == "boost" else (1 / p.strength if p.strength > 0 else float("inf"))
+        desc = f". {p.description}" if p.description else ""
+        return f"{p.name} [{p.cluster_key}]: {ratio:.1f}x {how} common in viral posts than normal ones{desc}"
+
+    pats = [pat(p) for p in ctx.patterns if p.kind == "boost"]
+    avoid = [pat(p) for p in ctx.patterns if p.kind == "avoid"]
     viral = [f"({e.hook_type or '?'}) {e.text}" for e in ctx.viral_examples]
     hits = [f"({e.hook_type or '?'}, {e.format or '?'}) {e.text}" for e in ctx.own_hits]
     misses = [f"({e.hook_type or '?'}, {e.format or '?'}) {e.text}" for e in ctx.own_misses]
@@ -144,7 +147,8 @@ def _context_block(ctx: RetrievalContext) -> str:
     return (
         f"Niche: {niche}\n\n"
         "Patterns that over-index in viral posts (pattern_fit is scored separately from these):\n"
-        f"{lines(pats)}\n\nHooks from viral posts in this niche:\n{lines(viral)}\n\n"
+        f"{lines(pats)}\n\nPatterns that viral posts in this niche avoid:\n{lines(avoid)}\n\n"
+        f"Hooks from viral posts in this niche:\n{lines(viral)}\n\n"
         f"Our own past hooks that at least doubled the creator's normal views:\n{lines(hits)}\n\n"
         f"Our own past hooks that underperformed (learn what to avoid):\n{lines(misses)}"
     )

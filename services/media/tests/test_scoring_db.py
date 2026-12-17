@@ -83,10 +83,15 @@ def _seed(conn: psycopg.Connection, n: int = 60) -> tuple[str, str]:
         " 'hook_type=list', 1.8, true)"
         " on conflict do nothing"
     )
+    has_niche = conn.execute(
+        "select exists (select 1 from information_schema.columns"
+        " where table_name = 'public_videos' and column_name = 'niche')"
+    ).fetchone()
+    cols, vals = "platform, platform_video_id, title, is_viral", "'youtube', %s, %s, true"
+    if has_niche and has_niche[0]:  # V2 adds public_videos.niche; examples are filtered by campaign niche
+        cols, vals = cols + ", niche", vals + ", 'productivity'"
     pv = conn.execute(
-        "insert into public_videos (platform, platform_video_id, title, is_viral) values ('youtube',"
-        " %s, %s, true)"
-        " returning id",
+        f"insert into public_videos ({cols}) values ({vals}) returning id",
         (f"yt-{batch[0]}", "3 apps that saved my budget"),
     ).fetchone()
     assert pv

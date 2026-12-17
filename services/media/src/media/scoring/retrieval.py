@@ -25,22 +25,22 @@ log = logging.getLogger("media.scoring")
 class PatternRef:
     id: str
     name: str
-    cluster_key: str  # conjunction of facets, e.g. "hook_type=pov|named_pain=true" (V2)
+    cluster_key: str  # conjunction of facet items, e.g. "hook_type=pov|hook_named_pain" (V2)
     viral_ratio: float | None
     description: str | None = None
-    ratio_ci_low: float | None = None  # conservative ratio when V2 has a bootstrap interval
+    kind: str = "boost"  # 'boost' (over-represented in viral posts) or 'avoid' (under-represented)
+    ratio_ci_low: float | None = None
+    ratio_ci_high: float | None = None
 
     @property
     def strength(self) -> float | None:
-        return self.ratio_ci_low if self.ratio_ci_low is not None else self.viral_ratio
+        """Conservative ratio: the CI bound nearest to 1 when V2 has a bootstrap interval."""
+        bound = self.ratio_ci_low if self.kind == "boost" else self.ratio_ci_high
+        return bound if bound is not None else self.viral_ratio
 
-    def facets(self) -> dict[str, str]:
-        out: dict[str, str] = {}
-        for part in self.cluster_key.split("|"):
-            k, sep, v = part.partition("=")
-            if sep:
-                out[k.strip()] = v.strip().lower()
-        return out
+    @property
+    def items(self) -> frozenset[str]:
+        return frozenset(x for x in self.cluster_key.split("|") if x)
 
 
 @dataclass
@@ -129,27 +129,40 @@ class DbRetriever:
     def _patterns(self, ctx: RetrievalContext) -> None:
         cols = _columns(self.conn, "patterns")
         niche_filter = "and (niche is null or niche = any(%s))" if "niche" in cols and ctx.niches else ""
-        ci = "(stats->>'ratio_ci_low')::float8" if "stats" in cols else "null::float8"
+        has_stats = "stats" in cols
+        lo = "(stats->>'ratio_ci_low')::float8" if has_stats else "null::float8"
+        hi = "(stats->>'ratio_ci_high')::float8" if has_stats else "null::float8"
+        kind = (
+            "coalesce(stats->>'kind', case when viral_ratio < 1 then 'avoid' else 'boost' end)"
+            if has_stats
+            else "case when viral_ratio < 1 then 'avoid' else 'boost' end"
+        )
         params: tuple[Any, ...] = (ctx.niches,) if niche_filter else ()
         rows = _rows(
             self.conn,
-            f"""select id, name, description, cluster_key, viral_ratio, {ci} as ci_low
-                from public.patterns where active {niche_filter}
-                order by coalesce({ci}, viral_ratio) desc nulls last limit %s""",  # noqa: S608
-            (*params, self.s.retrieval_patterns),
+            f"""select id, name, description, cluster_key, viral_ratio, {lo} as ci_low, {hi} as ci_high,
+                       {kind} as kind
+                from public.patterns where active {niche_filter}""",  # noqa: S608
+            params,
         )
-        ctx.patterns = [
+        refs = [
             PatternRef(
                 id=str(r["id"]),
                 name=r["name"],
                 cluster_key=r["cluster_key"],
                 viral_ratio=r["viral_ratio"],
                 description=r["description"],
+                kind=r["kind"],
                 ratio_ci_low=r["ci_low"],
+                ratio_ci_high=r["ci_high"],
             )
             for r in rows
         ]
-        if not rows:
+        boost = sorted((p for p in refs if p.kind == "boost"), key=lambda p: -(p.strength or 0.0))
+        avoid = sorted((p for p in refs if p.kind == "avoid"), key=lambda p: p.strength or 1.0)
+        n = self.s.retrieval_patterns
+        ctx.patterns = boost[:n] + avoid[: max(1, n // 3)]
+        if not refs:
             ctx.notes.append("no active patterns (V2 pattern library empty or not built)")
 
     def _viral(self, ctx: RetrievalContext, source_video_id: str | None) -> None:
