@@ -92,5 +92,11 @@ Seed queries, hashtags and Business Discovery accounts per niche live in `niches
 boost effect (POV hook that names a pain, about 3x) and one avoid effect (list hooks); a correct pipeline
 finds those.
 
-Not tested against the real APIs (no keys in this environment): YouTube field shapes and `player` embed sizes,
-Instagram `view_count` on Business Discovery, and the exact quota error text are taken from the docs.
+YouTube was run against the real API on Dec 17, 2026: `--max-units 600` per niche, all five niches, about 2,750
+units in total, gave 21,250 Shorts from 510 channels, 14,397 of them labelled (5,193 viral). Channel uploads
+are where the volume comes from (about 40 Shorts per unit spent), so small runs go a long way. Still taken from
+the docs and untested: Instagram `view_count` on Business Discovery and the exact quota error text.
+
+Setting the key: `YOUTUBE_API_KEY` in the media service's environment (wherever `media-worker` and
+`media-corpus sweep` run), never in the web app or Vercel's public variables. In Google Cloud, restrict the key
+to the YouTube Data API v3. Locally, put it in the repo-root `.env` (git-ignored).
