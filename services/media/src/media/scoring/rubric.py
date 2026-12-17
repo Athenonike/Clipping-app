@@ -80,12 +80,13 @@ def overall(scores: dict[str, float]) -> float:
     return sum(scores[k] * w for k, w in present.items()) / total
 
 
-def pattern_fit_score(best_ratio: float | None) -> float:
-    """Map the best matched pattern's viral-versus-normal ratio to 0-10. No matching pattern is
-    neutral-low."""
-    if best_ratio is None:
-        return 4.0
-    if best_ratio <= 1.0:
-        return 3.0
-    # ratio 1 -> 5, 2 -> 7.5, 3 or more -> 10 (linear in between).
-    return min(10.0, 5.0 + 2.5 * (best_ratio - 1.0))
+def pattern_fit_score(best_boost: float | None, worst_avoid: float | None = None) -> float:
+    """0-10 from the library: the strongest matched boost pattern's viral-versus-normal ratio, capped by the
+    weakest matched avoid pattern. No matching pattern is neutral-low (4)."""
+    score = (
+        4.0 if best_boost is None else min(10.0, 5.0 + 2.5 * (best_boost - 1.0)) if best_boost > 1 else 4.0
+    )
+    if worst_avoid is not None and worst_avoid < 1.0:
+        # ratio 1 -> 4, 0.5 -> 2, 0 -> 0
+        score = min(score, max(0.0, 4.0 * worst_avoid))
+    return score

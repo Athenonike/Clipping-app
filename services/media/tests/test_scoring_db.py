@@ -83,10 +83,15 @@ def _seed(conn: psycopg.Connection, n: int = 60) -> tuple[str, str]:
         " 'hook_type=list', 1.8, true)"
         " on conflict do nothing"
     )
+    has_niche = conn.execute(
+        "select exists (select 1 from information_schema.columns"
+        " where table_name = 'public_videos' and column_name = 'niche')"
+    ).fetchone()
+    cols, vals = "platform, platform_video_id, title, is_viral", "'youtube', %s, %s, true"
+    if has_niche and has_niche[0]:  # V2 adds public_videos.niche; examples are filtered by campaign niche
+        cols, vals = cols + ", niche", vals + ", 'productivity'"
     pv = conn.execute(
-        "insert into public_videos (platform, platform_video_id, title, is_viral) values ('youtube',"
-        " %s, %s, true)"
-        " returning id",
+        f"insert into public_videos ({cols}) values ({vals}) returning id",
         (f"yt-{batch[0]}", "3 apps that saved my budget"),
     ).fetchone()
     assert pv
@@ -113,7 +118,8 @@ def test_score_and_select_writes_predictions_picks_and_batch_params(db_url: str)
         conn.commit()
         assert out.candidates == 60 and len(out.selection.picks) == 20
         assert out.selection.filled == {"model": 8, "random": 10, "explore": 2}
-        assert any("post_outcome_labels" in n for n in out.scores.notes)
+        # Outcome tracking (V3) is merged, so own-history retrieval runs instead of noting it is missing.
+        assert not any("post_outcome_labels not present" in n for n in out.scores.notes)
 
         n_pred = conn.execute(
             "select count(*) from predictions p join variants v on v.id = p.variant_id where v.batch_id = %s",

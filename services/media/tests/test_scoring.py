@@ -10,9 +10,9 @@ from clipping_contracts.models import VariantSpec
 from media.scoring import cli
 from media.scoring.config import ScoringSettings
 from media.scoring.judge import AnthropicJudge, RulesJudge, _context_block
-from media.scoring.patterns import candidate_signals, matched_patterns
+from media.scoring.patterns import candidate_items, matched_patterns
 from media.scoring.retrieval import Example, PatternRef, RetrievalContext
-from media.scoring.rubric import overall, rule_scores
+from media.scoring.rubric import overall, pattern_fit_score, rule_scores
 from media.scoring.scorer import StageAScorer, passes
 from media.scoring.selector import Candidate, Selector, plan_slots
 from media.scoring.service import candidates_from
@@ -57,13 +57,26 @@ def test_overall_ignores_missing_criteria() -> None:
 
 
 # --- patterns ----------------------------------------------------------------------------------------------
-def test_pattern_match_is_a_conjunction_of_facets() -> None:
-    pov_pain = PatternRef("p", "POV + pain", "hook_type=pov|named_pain=true", 2.0)
-    unknown = PatternRef("q", "Unknown facet", "loop_ending=true", 3.0)
-    sig = candidate_signals("POV: you are tired of overspending", "pov", None, None, "skit", 20)
-    assert matched_patterns(sig, [pov_pain, unknown]) == [pov_pain]
-    sig2 = candidate_signals("POV: your morning coffee", "pov", None, None, "skit", 20)
-    assert matched_patterns(sig2, [pov_pain]) == []
+def test_pattern_match_is_a_conjunction_of_facet_items() -> None:
+    pov_pain = PatternRef("p", "POV + pain", "hook_named_pain|hook_type=pov", 2.0)
+    needs_structure = PatternRef("q", "Listicle", "structure=list", 3.0)
+    items = candidate_items("POV: you are tired of overspending", "pov", None, 20)
+    assert {"hook_type=pov", "hook_named_pain", "duration=16_30"} <= items
+    assert matched_patterns(items, [pov_pain, needs_structure]) == [pov_pain]
+    items2 = candidate_items("POV: your morning coffee", "pov", None, 20)
+    assert matched_patterns(items2, [pov_pain]) == []
+
+
+def test_avoid_patterns_cap_pattern_fit() -> None:
+    assert pattern_fit_score(None) == 4.0
+    assert pattern_fit_score(2.0) == 7.5
+    assert pattern_fit_score(2.0, 0.5) == 2.0
+    s = S()
+    long_hook = spec("I tried every single budgeting app on my phone for a month and here is what happened")
+    short = spec("Stop overspending")
+    out = StageAScorer(s, judge=RulesJudge()).score_batch([long_hook, short], context())
+    assert (out.results[0].rubric or {})["pattern_fit"] < (out.results[1].rubric or {})["pattern_fit"]
+    assert any("avoid" in r for r in out.results[0].reasons)
 
 
 # --- scorer ------------------------------------------------------------------------------------------------
@@ -134,7 +147,8 @@ def test_haiku_judge_sends_no_fallbacks() -> None:
 
 def test_context_block_lists_patterns_and_examples() -> None:
     txt = _context_block(context())
-    assert "POV + named pain" in txt and "1.8x" in txt and "planned my week" in txt
+    assert "POV + named pain" in txt and "1.8x more" in txt and "planned my week" in txt
+    assert "Long hook" in txt and "1.4x less" in txt
 
 
 # --- selector ----------------------------------------------------------------------------------------------

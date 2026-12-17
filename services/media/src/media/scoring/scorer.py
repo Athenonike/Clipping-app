@@ -20,7 +20,7 @@ from clipping_contracts.models import PredictedBand, ScoreResult, VariantSpec
 
 from .config import ScoringSettings
 from .judge import Judge, JudgeItem, JudgeRun, get_judge, judge_version
-from .patterns import candidate_signals, matched_patterns
+from .patterns import candidate_items, matched_patterns
 from .retrieval import RetrievalContext
 from .rubric import overall, pattern_fit_score, rule_scores
 
@@ -86,8 +86,8 @@ class StageAScorer:
         rules, pats = [], []
         for k, v in enumerate(variants):
             ht, fmt = _v(v.hook_type), _v(v.format)
-            sig = candidate_signals(v.hook_text, ht, v.on_screen_text, v.caption_text, fmt, v.length_s)
-            matched = matched_patterns(sig, ctx.patterns)
+            facet_items = candidate_items(v.hook_text, ht, v.caption_text, v.length_s)
+            matched = matched_patterns(facet_items, ctx.patterns)
             pats.append(matched)
             rules.append(rule_scores(v.hook_text, v.on_screen_text, v.caption_text))
             items.append(
@@ -110,9 +110,11 @@ class StageAScorer:
             j = run.judgments[k] if run else None
             scores = dict(j.scores) if j else {}
             scores.update(rules[k].scores)  # counted rules win over opinions
-            strengths = [p.strength for p in pats[k] if p.strength is not None]
-            best = max(strengths) if strengths else None
-            scores["pattern_fit"] = pattern_fit_score(best)
+            boosts = [p.strength for p in pats[k] if p.kind == "boost" and p.strength is not None]
+            avoids = [p.strength for p in pats[k] if p.kind == "avoid" and p.strength is not None]
+            scores["pattern_fit"] = pattern_fit_score(
+                max(boosts) if boosts else None, min(avoids) if avoids else None
+            )
             ov = overall(scores)
             vetoes = list(rules[k].vetoes) + ([j.veto] if j and j.veto else [])
             ok = not vetoes and ov >= self.s.scorer_min_pass
@@ -126,8 +128,12 @@ class StageAScorer:
                 reasons += [f"veto: {x}" for x in vetoes]
             if j and j.reason:
                 reasons.append(j.reason)
-            if pats[k]:
-                reasons.append("uses pattern: " + ", ".join(p.name for p in pats[k][:3]))
+            good = [p.name for p in pats[k] if p.kind == "boost"]
+            bad = [p.name for p in pats[k] if p.kind == "avoid"]
+            if good:
+                reasons.append("uses pattern: " + ", ".join(good[:3]))
+            if bad:
+                reasons.append("matches a pattern viral posts avoid: " + ", ".join(bad[:2]))
             if scores.get("short_text", 10.0) < 10.0:
                 reasons.append("on-screen text over 8 words")
             if j and j.source != getattr(self.judge, "name", ""):

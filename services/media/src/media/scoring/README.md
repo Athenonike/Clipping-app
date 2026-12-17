@@ -28,7 +28,7 @@ generator writes briefs for the selected variants (prediction_id from outcome.pr
 | pain_or_result | 0.20 | Claude judge |
 | fast_payoff | 0.20 | Claude judge |
 | creator_fit | 0.15 | Claude judge |
-| pattern_fit | 0.15 | best matching V2 pattern's viral-versus-normal ratio (lower CI bound when available) |
+| pattern_fit | 0.15 | strongest matching V2 boost pattern's viral-versus-normal ratio (CI bound nearest 1), capped low when an avoid pattern matches |
 | short_text | 0.10 | rule: on-screen text in the first 3 s at most 8 words |
 
 `overall` is the weighted mean. A candidate **passes** (eligible for any slot, random ones included) at
@@ -71,6 +71,10 @@ calls use the API's server-side refusal fallback.
 max_pair_similarity}`; the experiment report (V5) reads it, and the seed reproduces the exact split.
 
 ## Retrieval
+
+Patterns are V2's facet-item conjunctions (`hook_type=pov|hook_named_pain`); candidates are described with
+`media.corpus.facets` + `traits_from_text` when V2 is installed, else an identical local copy (checked to agree on
+300 synthetic candidates). Structure and payoff are unknown before filming, so patterns needing them never match.
 
 Only sources the design doc allows: V2's pattern library (official YouTube and Instagram APIs) and our own
 creators' outcomes from V3. Missing tables or columns (V2/V3 not merged yet) give a thinner context plus a note

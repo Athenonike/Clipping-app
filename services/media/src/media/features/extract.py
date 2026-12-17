@@ -148,7 +148,7 @@ def extract(
         prov.components["transcript"] = (
             transcript.model or toolkit.transcriber_name() or "media.analysis.transcribe"
             if transcript
-            else "unavailable: media.analysis.transcribe not installed"
+            else "unavailable: transcriber off (TRANSCRIBER=none) or media.analysis not installed"
         )
     elif path:
         prov.components["transcript"] = "unavailable: no audio track"
@@ -301,7 +301,7 @@ def extract(
             embeddings.append(EmbeddingOut(kind, emb.model, vec))
         prov.components["text_embedding"] = emb.model
     elif emb is None:
-        prov.components["text_embedding"] = "unavailable: media.analysis.embed not installed"
+        prov.components["text_embedding"] = "unavailable: EMBEDDING_MODEL=none or no media.analysis"
 
     # --- provenance and cost -------------------------------------------------------------------------------
     missing = toolkit.missing()

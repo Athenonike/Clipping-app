@@ -1,86 +1,76 @@
 """Which library patterns a candidate uses.
 
-A V2 pattern is a conjunction of discrete facets (cluster_key "hook_type=pov|named_pain=true"), so
-membership is deterministic. When V2's own matcher (media.corpus.patterns.match) is importable we use it,
-so both sides agree on facet definitions; otherwise we derive the same facets from the candidate text with
-V1's text rules.
+A V2 pattern is a conjunction of facet items, e.g. cluster_key "hook_type=pov|hook_named_pain", and a video
+matches when it has every item. Candidates are described with V2's own functions (media.corpus.facets and
+traits_from_text) when that package is importable, so both sides agree on what each item means. Until V2 is
+merged, a local copy of the same item rules is used (same names and buckets, built on V1's text rules); delete
+it once media.corpus is on main.
 """
 
 from __future__ import annotations
 
 import importlib
 import re
-from collections.abc import Callable
 from typing import Any
 
-from ..features.text import _CTA, _PAIN, _RESULT, _SECOND_PERSON, tokens
+from ..features.inputs import KnownTranscript
+from ..features.text import caption_signals, tokens, transcript_signals
 from .retrieval import PatternRef
 
-_QUESTION = re.compile(r"^(why|how|what|who|did|do|does|is|are|can|would)\b")
-_NUMBER = re.compile(r"\d")
+_NUMBER = re.compile(
+    r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|hundred|thousand|million)\b", re.I
+)
 
 
-def candidate_signals(
-    hook_text: str, hook_type: str, on_screen: str | None, caption: str | None, fmt: str, length_s: float
-) -> dict[str, Any]:
-    """A partial video_features.signals row for a not-yet-filmed variant (same keys V1 writes)."""
-    low = " ".join(x for x in (hook_text, on_screen) if x).lower()
-    toks = tokens(low)
-    return {
-        "hook": {"spoken_first_line": hook_text, "onscreen_text_3s": on_screen, "hook_type": hook_type},
-        "transcript": {
-            "named_pain": bool(_PAIN.search(low)),
-            "named_result": bool(_RESULT.search(low)),
-            "question_in_first_line": "?" in hook_text or bool(_QUESTION.match(hook_text.lower().strip())),
-            "second_person_rate": (sum(1 for t in toks if t in _SECOND_PERSON) / len(toks)) if toks else None,
-        },
-        "caption": {
-            "text": caption,
-            "cta": next((k for k, rx in _CTA.items() if rx.search((caption or "").lower())), None),
-        },
-        "format": fmt,
-        "duration_s": length_s,
-    }
-
-
-def facets(signals: dict[str, Any]) -> dict[str, str]:
-    """Flat facet values, lower-case strings, matching how V2 writes cluster keys."""
-    h, t = signals.get("hook", {}), signals.get("transcript", {})
-    text = " ".join(x for x in (h.get("spoken_first_line"), h.get("onscreen_text_3s")) if x)
-    out = {
-        "hook_type": h.get("hook_type"),
-        "named_pain": t.get("named_pain"),
-        "named_result": t.get("named_result"),
-        "question_in_first_line": t.get("question_in_first_line"),
-        "second_person": (t.get("second_person_rate") or 0) > 0,
-        "has_number": bool(_NUMBER.search(text)),
-        "format": signals.get("format"),
-        "cta": (signals.get("caption") or {}).get("cta"),
-    }
-    return {k: str(v).lower() for k, v in out.items() if v is not None}
-
-
-def _v2_matcher() -> Callable[[dict[str, Any]], list[str]] | None:
+def _corpus() -> Any | None:
     try:
-        mod = importlib.import_module("media.corpus.patterns")
+        return importlib.import_module("media.corpus")
     except ImportError:
         return None
-    fn = getattr(mod, "match", None)
-    return fn if callable(fn) else None
 
 
-def matched_patterns(signals: dict[str, Any], patterns: list[PatternRef]) -> list[PatternRef]:
-    if not patterns:
-        return []
-    v2 = _v2_matcher()
-    if v2 is not None:
-        keys = set(v2(signals))
-        return [p for p in patterns if p.cluster_key in keys]
-    f = facets(signals)
-    out = []
-    for p in patterns:
-        need = p.facets()
-        # Unknown facet names never match: better to miss a pattern than to claim one we cannot check.
-        if need and all(f.get(k) == v for k, v in need.items()):
-            out.append(p)
-    return out
+def _duration_bucket(d: float | None) -> str | None:
+    if d is None:
+        return None
+    return "le15" if d <= 15 else "16_30" if d <= 30 else "31_60" if d <= 60 else "gt60"
+
+
+def _local_items(hook: str, hook_type: str, caption: str | None, duration_s: float | None) -> frozenset[str]:
+    items = {f"hook_type={hook_type}"}
+    ts = transcript_signals(KnownTranscript(text=hook, words=[]), None)
+    n = len(tokens(hook))
+    items.add("hook_words=" + ("short" if n <= 6 else "medium" if n <= 12 else "long"))
+    for name, on in (
+        ("hook_question", ts.question_in_first_line),
+        ("hook_named_pain", ts.named_pain),
+        ("hook_named_result", ts.named_result),
+        ("hook_second_person", bool(ts.second_person_rate)),
+        ("hook_number", bool(_NUMBER.search(hook))),
+    ):
+        if on is True:
+            items.add(name)
+    if (b := _duration_bucket(duration_s)) is not None:
+        items.add(f"duration={b}")
+    if caption is not None:
+        cs = caption_signals(caption)
+        if cs.cta_type:
+            items.add(f"cta={cs.cta_type}")
+        n_tags = cs.hashtag_count or 0
+        if n_tags:
+            items.add("hashtags=" + ("many" if n_tags >= 5 else "few"))
+    return frozenset(items)
+
+
+def candidate_items(
+    hook: str, hook_type: str, caption: str | None, duration_s: float | None
+) -> frozenset[str]:
+    """The facet items a not-yet-filmed variant has. Structure and payoff are unknown before filming, so
+    patterns that need them never match a candidate."""
+    c = _corpus()
+    if c is not None:
+        return frozenset(c.facets(hook_type, None, None, c.traits_from_text(hook, caption, duration_s)))
+    return _local_items(hook, hook_type, caption, duration_s)
+
+
+def matched_patterns(items: frozenset[str], patterns: list[PatternRef]) -> list[PatternRef]:
+    return [p for p in patterns if p.items and p.items <= items]
