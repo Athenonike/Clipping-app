@@ -83,6 +83,8 @@ def copy_edit(
         concept.id = f"copy-{name}-{attempt}"
         video = os.path.join(out_dir, f"{concept.id}.mp4")
         work = video + ".work"
+        with open(video[:-4] + ".json", "w") as f:
+            f.write(concept.model_dump_json(indent=1))
         pb = compose.render(concept, src, video, work)
         compose.cleanup(work)
         copy = measure(video)

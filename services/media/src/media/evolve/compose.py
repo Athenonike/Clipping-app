@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from ..analysis.ffmpeg import run
 from . import voice
@@ -125,12 +125,17 @@ def text_png(
         "sticker": ("black", 70, (10, 10, 10), (255, 214, 0, 255), 0),
         "subtitle": ("extra", 66, (255, 255, 255), None, 6),
         "meme": ("extra", 78, (10, 10, 10), None, 0),
+        "clean": ("black", 88, (255, 255, 255), None, 0),
     }.get(style, ("extra", 58, (10, 10, 10), (255, 255, 255, 245), 0))
     weight, base_size, fg, box, stroke = spec
     size = size or base_size
     font = _font(weight, size)
     max_w = int(cw * 0.70)  # keeps clear of the Reels buttons down the right edge
-    lines = _wrap(text.upper() if style in ("hook", "sticker") else text, font, max_w)
+    if style in ("hook", "sticker", "clean"):
+        text = text.upper()
+    accent = {w.strip("*") for w in text.split() if w.startswith("*")} if style == "clean" else set()
+    text = text.replace("*", "")
+    lines = _wrap(text, font, max_w)
     while len(lines) > 4 and size > 36:
         size = int(size * 0.85)
         font = _font(weight, size)
@@ -156,6 +161,29 @@ def text_png(
             layer = layer.rotate(-3, center=(cw // 2, y + block_h // 2), resample=Image.Resampling.BICUBIC)
         img.alpha_composite(layer)
         d = ImageDraw.Draw(img)
+    if style == "clean":  # creator-style title: plain bold white, soft shadow, *marked* words in red
+        shadow = Image.new("RGBA", canvas, (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shadow)
+        for i, ln in enumerate(lines):
+            sd.text(((cw - font.getlength(ln)) / 2 + 3, y + i * lh + 5), ln, font=font, fill=(0, 0, 0, 150))
+        img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(9)))
+        d = ImageDraw.Draw(img)
+        space = font.getlength(" ")
+        for i, ln in enumerate(lines):
+            x = (cw - font.getlength(ln)) / 2
+            for word in ln.split(" "):
+                red = word.strip(".,!?") in accent
+                d.text(  # a thin dark edge keeps it readable over light hair, which the reference never had
+                    (x, y + i * lh),
+                    word,
+                    font=font,
+                    fill=(235, 38, 52) if red else fg,
+                    stroke_width=max(2, size // 40),
+                    stroke_fill=(0, 0, 0, 170),
+                )
+                x += font.getlength(word) + space
+        img.save(path)
+        return
     for i, ln in enumerate(lines):
         tw = font.getlength(ln)
         x = x0 + pad if align == "left" else (cw - tw) / 2

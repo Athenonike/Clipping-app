@@ -72,7 +72,7 @@ class SourceMap(BaseModel):
 # Concept: the edit decision list.
 
 Focus = Literal["top", "center", "bottom"]
-TextStyle = Literal["hook", "label", "caption", "meme", "sticker", "big_number", "subtitle"]
+TextStyle = Literal["hook", "label", "caption", "meme", "sticker", "big_number", "subtitle", "clean"]
 Position = Literal["top", "upper", "lower", "bottom", "center"]
 Sfx = Literal["whoosh", "pop", "ding", "riser", "hit", "scratch", "tick"]
 Voice = Literal["male_casual", "male_deep", "female_casual", "female_bright"]
@@ -305,6 +305,18 @@ def _land_the_ending(timeline: list[Segment], src: SourceMap) -> None:
 SHOT_EDGE = 0.17  # transition frames the source's own editor left around its cuts
 
 
+def _no_repeat(seg: Clip, earlier: list[Clip]) -> bool:
+    """Viewers hear a replayed stretch of speech as a stutter. Trim this clip off any footage an earlier
+    clip already used (whole-sentence snapping can stretch neighbours over the same words); False = drop."""
+    for e in earlier:
+        if seg.src_in < e.src_out - 0.05 and seg.src_out > e.src_in + 0.05:
+            if seg.src_in >= e.src_in:
+                seg.src_in = e.src_out
+            else:
+                seg.src_out = e.src_in
+    return seg.src_out - seg.src_in >= MIN_SEG
+
+
 def _clear_of_shot_changes(seg: Clip, src: SourceMap) -> None:
     """Keep a clip from grabbing a stray frame or a dissolve from the neighbouring source shot."""
     for shot in src.shots[1:]:
@@ -324,7 +336,8 @@ def repair(c: Concept, src: SourceMap) -> Concept:
     c = _open_on_content(c)
     d = src.duration
     pts = _boundaries(src)
-    old_spans, out = [], []
+    old_spans: list[tuple[float, float]] = []
+    out: list[Segment] = []
     t_old = 0.0
     clip_idx = [i for i, x in enumerate(c.timeline) if isinstance(x, Clip)]
     last_clip = clip_idx[-1] if clip_idx and clip_idx[-1] == len(c.timeline) - 1 else -1
@@ -336,6 +349,9 @@ def repair(c: Concept, src: SourceMap) -> Concept:
             seg.src_in = _clamp(_snap(seg.src_in, pts), 0.0, d - MIN_SEG)
             seg.src_out = _clamp(_snap(seg.src_out, pts), seg.src_in + MIN_SEG, d)
             _clear_of_shot_changes(seg, src)
+            if not _no_repeat(seg, [x for x in out if isinstance(x, Clip)]):
+                t_old += od
+                continue
             seg.speed = _clamp(seg.speed, *SPEED_RANGE)
             seg.zoom = _clamp(seg.zoom, 1.0, MAX_ZOOM)
             seg.freeze_end = _clamp(seg.freeze_end, 0.0, MAX_FREEZE)
@@ -427,7 +443,20 @@ def repair(c: Concept, src: SourceMap) -> Concept:
             o.model_copy(update={"end": new_total}) if o.end >= old_total - 0.05 else o
             for o in fixed.overlays
         ]
+    fixed.overlays = _one_title_per_spot(fixed.overlays)
     return fixed
+
+
+def _one_title_per_spot(overlays: list[Overlay]) -> list[Overlay]:
+    """Two titles in the same spot read as a glitch: the earlier one ends where the next begins."""
+    out = sorted((o.model_copy() for o in overlays), key=lambda o: o.start)
+    for i, a in enumerate(out):
+        for b in out[i + 1 :]:
+            same = abs(a.y - b.y) < 0.05 if (a.y and b.y) else a.position == b.position
+            if same and b.start < a.end:
+                a.end = max(a.start + 0.3, b.start)
+                break
+    return out
 
 
 def _open_on_content(c: Concept) -> Concept:

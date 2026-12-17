@@ -186,8 +186,10 @@ class Director:
             "moment that best does that job. Same total length (within ~10%).\n"
             "- Same on-screen titles: same timing, same vertical position (`y` = the reference y), same "
             "size (`size` = the reference size in px), same look (dark text on a light box -> "
-            "style label; light capitals -> hook; a huge number -> big_number; light text without a box -> "
-            "subtitle). Keep the reference's wording pattern but make the words true for this footage "
+            "style label; plain bold white capitals with only a soft shadow -> clean, and wrap the words the "
+            "reference highlights in colour in *asterisks* so they render red; white capitals with a thick "
+            "black outline -> hook; a huge number -> big_number; light text without a box -> subtitle). "
+            "Keep the reference's wording pattern but make the words true for this footage "
             '("POV: ..." stays a POV line, a countdown stays a countdown).\n'
             "- Skip the reference's speech subtitles: this footage already has its own burned in.\n"
             "- Same opening move and same ending (it ends the way the reference ends).\n"

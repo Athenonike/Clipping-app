@@ -60,12 +60,16 @@ def check(video: str, concept: Concept, duration: float) -> list[str]:
         issues.append("audio clips (too loud)")
     ovs = sorted(concept.overlays, key=lambda o: o.start)
     for a, b in zip(ovs, ovs[1:], strict=False):
-        if b.start < a.end - 0.15 and a.position == b.position:
+        same_place = abs(a.y - b.y) < 0.05 if (a.y and b.y) else a.position == b.position
+        if b.start < a.end - 0.15 and same_place:
             issues.append(f"two text overlays on top of each other at {b.start:.1f}s")
     for o in concept.overlays:
+        # Top Reels flash one- and two-word titles for ~0.5 s; longer lines need ~0.25 s per extra word.
         words = len(o.text.split())
-        if o.end - o.start < max(1.0, words / 3.5):
-            issues.append(f'text "{o.text[:30]}" on screen too briefly to read')
+        if not any(ch.isalnum() for ch in o.text):  # a lone "=" or "+" between stacked lines
+            continue
+        if o.end - o.start < max(0.5, 0.45 + 0.25 * (words - 1)):
+            issues.append(f'text "{o.text.replace("*", "")[:30]}" on screen too briefly to read')
     total = sum(segment_duration(s) for s in concept.timeline)
     if abs(total - duration) > 0.5:
         issues.append(f"length mismatch: planned {total:.1f}s, got {duration:.1f}s")

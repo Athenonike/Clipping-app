@@ -80,6 +80,11 @@ class ShotLabels(BaseModel):
         description="Indexes (from the numbered on-screen text list) of text that is part of the footage "
         "(printed on a product, clothing or the background), not added by the editor.",
     )
+    text_look: str = Field(
+        default="",
+        description="How the editor's titles look: font weight, colour, box or none, outline or shadow, "
+        "which words are highlighted and in what colour, how they animate in.",
+    )
     structure: str = Field(description="The edit's structure in one sentence, beat by beat.")
     why_it_works: str = Field(
         description="One or two sentences: the craft choices that make it hold attention."
@@ -110,6 +115,7 @@ class Recipe(BaseModel):
     loudness: float = Field(description="Mean volume in dB.")
     structure: str = ""
     why_it_works: str = ""
+    text_look: str = ""
 
     def summary(self) -> str:
         """Plain-text recipe, for a director to follow and for people to read."""
@@ -124,6 +130,8 @@ class Recipe(BaseModel):
             lines.append(f"Structure: {self.structure}")
         if self.why_it_works:
             lines.append(f"Why it works: {self.why_it_works}")
+        if self.text_look:
+            lines.append(f"Title look: {self.text_look}")
         lines.append("Shots:")
         for i, s in enumerate(self.shots):
             lines.append(
@@ -434,6 +442,7 @@ def label(claude: Claude, recipe: Recipe, model: str = "claude-opus-5-5") -> Rec
                     )
     recipe.texts.sort(key=lambda t: (t.start, t.y))
     recipe.structure, recipe.why_it_works = labels.structure, labels.why_it_works
+    recipe.text_look = labels.text_look
     return recipe
 
 

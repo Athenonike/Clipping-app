@@ -113,8 +113,8 @@ def test_repair_clamps_to_source_and_bounds() -> None:
     assert isinstance(r.timeline[1], Still) and r.timeline[1].duration == 0.8
     card = r.timeline[2]
     assert isinstance(card, Card) and card.duration == 0.25  # stretched to the shortest renderable length
-    rev = r.timeline[-1]
-    assert isinstance(rev, Clip) and not rev.reverse  # reverse is never rendered
+    assert len(r.timeline) == 3  # the last clip replays footage the first already used, so it is dropped
+    assert not any(isinstance(s, Clip) and s.reverse for s in r.timeline)  # reverse is never rendered
     assert r.overlays[0].end <= total_duration(r) and len(r.overlays[0].text.split()) <= 16
 
 
@@ -333,3 +333,20 @@ def test_rank_prefers_breakouts_over_big_accounts() -> None:
     assert ranked[0].owner == "small" and ranked[0].plays == 400_000
     assert ranked[0].breakout == 20.0
     assert ranked[1].owner == "giant" and ranked[1].breakout == 1.0
+
+
+def test_repair_never_replays_the_same_words() -> None:
+    src = SourceMap(path="x", duration=10.0, width=1080, height=1920, has_audio=True)
+    fixed = repair(
+        concept(
+            timeline=[
+                Clip(src_in=0.0, src_out=4.0),
+                Clip(src_in=0.0, src_out=4.0),
+                Clip(src_in=2.0, src_out=7.0),
+            ]
+        ),
+        src,
+    )
+    spans = [(s.src_in, s.src_out) for s in fixed.timeline if isinstance(s, Clip)]
+    for (a0, a1), (b0, b1) in zip(spans, spans[1:], strict=False):
+        assert b0 >= a1 - 0.05 or b1 <= a0 + 0.05
