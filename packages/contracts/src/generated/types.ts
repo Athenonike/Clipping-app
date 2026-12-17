@@ -221,6 +221,16 @@ export interface ComputeBaselinePayload {
   social_account_id: string;
 }
 /**
+ * Virality brief V5. Build the model-vs-random report for one experiment, cumulative up to period_end, and store it in experiment_reports.
+ *
+ * This interface was referenced by `ClippingContracts`'s JSON-Schema
+ * via the `definition` "ReportExperimentPayload".
+ */
+export interface ReportExperimentPayload {
+  experiment_id: string;
+  period_end: string;
+}
+/**
  * Workstream 5. Score a connected social account and assign a tier.
  *
  * This interface was referenced by `ClippingContracts`'s JSON-Schema

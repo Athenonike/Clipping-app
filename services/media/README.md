@@ -121,3 +121,45 @@ fake numbers, so seed a published post, run `media-outcomes sweep` and `media-wo
 Known limits: a baseline post we did not track counts with its current lifetime views, which is a little above its 72 h
 views, so early labels lean conservative until enough of the creator's posts are tracked. Posts without a connected
 account (manual screenshots) are not polled here.
+
+## Experiment framework and weekly report (virality brief V5)
+
+Proves or disproves the scorer on live campaigns: half the brief slots are picked by the model, half at random among
+rubric-passing candidates, and the weekly report compares hit rates.
+
+**Arms.** The selector (brief V4, `media.scoring`) decides each selected variant's `selection_arm`
+(`model` / `random` / `explore`) with a seeded RNG and records the seed under `generation_batches.params.selection`.
+From there the database keeps it honest (migration `*_experiment_reports.sql`): briefs and assignments inherit the
+arm on insert, an insert whose arm contradicts its parent is refused, and none of the three columns can change once
+set. So the arm logged when a brief is issued is the arm the report analyses.
+
+**Statistics** (`experiments/stats.py`, pure and unit-tested against a hand calculation):
+
+- primary metric: hit rate (`is_hit` from V3), model vs random; `explore` slots are reported on their own;
+- secondary: mean lift capped at the pooled 99th percentile (one cap for both arms), shares-per-view lift, installs lift;
+- CUPED with a pre-period covariate per account (hit rate and mean lift of its earliest stored baseline window),
+  theta pooled over both arms; posts without one are left unadjusted;
+- every interval is cluster-robust by creator (CR1), since one creator's posts are correlated;
+- calibration buckets (brief band, or predicted-lift tertiles), Spearman, the 10 biggest misses with their hooks,
+  hit rate by week and month, and the funnel per arm (briefs issued, taken, posted, labeled), which warns when
+  creators post one arm noticeably more often than the other.
+
+The verdict follows the design doc: too early below 100 posts in the smaller arm; "model ahead" / "model behind" when
+the 95% interval excludes zero; "no gap, stop investing in the trained scorer" at 600 posts per arm with the interval
+still covering zero.
+
+**Running it.**
+
+| Command / job | What it does |
+| --- | --- |
+| `uv run media-experiments sweep [--loop 3600]` | Creates the pooled `pilot: model vs random` experiment (all campaigns) and one experiment per campaign that has random slots, then enqueues `report.experiment` for each running experiment whose report for the latest Monday 00:00 UTC is missing. Idempotent; run hourly. |
+| `report.experiment` | Builds the report cumulative to `period_end` and appends it to `experiment_reports` (`metrics` jsonb + `markdown`). Only posts published and labels computed before `period_end` count, so re-running a past week gives the same numbers. |
+| `uv run media-experiments report <experiment_id> [--period-end ISO] [--no-store]` | One report now, printed as markdown. |
+
+The pooled report is the one that answers "does the model work"; per-campaign reports are too small to read alone and
+are there for the brand dashboard. `experiment_reports` rows with `org_id` null (the pooled report) are admin-only.
+
+Known limits: the CUPED covariate comes from ~20 public view counts per account, and in simulation it removes only a
+few percent of variance because lift already subtracts the creator's median, so plan on the no-CUPED sample size
+(about 480 posts per arm for 15% -> 22%) until real pilot data shows otherwise. Intervals are normal-approximation
+and optimistic with fewer than about 20 creators; the report warns when that applies.

@@ -196,6 +196,16 @@
         "social_account_id": { "type": "string", "format": "uuid" }
       }
     },
+    "ReportExperimentPayload": {
+      "description": "Virality brief V5. Build the model-vs-random report for one experiment, cumulative up to period_end, and store it in experiment_reports.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["experiment_id", "period_end"],
+      "properties": {
+        "experiment_id": { "type": "string", "format": "uuid" },
+        "period_end": { "type": "string", "format": "date-time" }
+      }
+    },
     "ComputeVettingPayload": {
       "description": "Workstream 5. Score a connected social account and assign a tier.",
       "type": "object",
