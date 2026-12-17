@@ -429,6 +429,20 @@ export const contractsSchema = {
         }
       }
     },
+    "ComputeBaselinePayload": {
+      "description": "Virality brief V3. Recompute a connected social account's baseline from its recent short-form posts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "social_account_id"
+      ],
+      "properties": {
+        "social_account_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
     "ComputeVettingPayload": {
       "description": "Workstream 5. Score a connected social account and assign a tier.",
       "type": "object",
@@ -796,6 +810,12 @@ export const jobRegistry = {
     "handler": "media",
     "workstream": "V3"
   },
+  "compute.baseline": {
+    "payload": "ComputeBaselinePayload",
+    "result": null,
+    "handler": "media",
+    "workstream": "V3"
+  },
   "compute.vetting": {
     "payload": "ComputeVettingPayload",
     "result": null,
@@ -823,7 +843,7 @@ export const jobRegistry = {
 } as const;
 
 export type JobType = keyof typeof jobRegistry;
-export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.vetting","corpus.collect","corpus.refresh","build.patterns"] as const;
+export const JOB_TYPES = ["system.ping","ingest.video","find.moments","extract.features","generate.briefs","fingerprint.submission","pull.metrics","compute.outcome","compute.baseline","compute.vetting","corpus.collect","corpus.refresh","build.patterns"] as const;
 
 export interface JobPayloads {
   "system.ping": T.SystemPingPayload;
@@ -834,6 +854,7 @@ export interface JobPayloads {
   "fingerprint.submission": T.FingerprintSubmissionPayload;
   "pull.metrics": T.PullMetricsPayload;
   "compute.outcome": T.ComputeOutcomePayload;
+  "compute.baseline": T.ComputeBaselinePayload;
   "compute.vetting": T.ComputeVettingPayload;
   "corpus.collect": T.CorpusCollectPayload;
   "corpus.refresh": T.CorpusRefreshPayload;
@@ -849,6 +870,7 @@ export interface JobResults {
   "fingerprint.submission": Record<string, unknown> | null;
   "pull.metrics": Record<string, unknown> | null;
   "compute.outcome": Record<string, unknown> | null;
+  "compute.baseline": Record<string, unknown> | null;
   "compute.vetting": Record<string, unknown> | null;
   "corpus.collect": Record<string, unknown> | null;
   "corpus.refresh": Record<string, unknown> | null;
